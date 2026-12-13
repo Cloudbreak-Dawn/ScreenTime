@@ -1431,6 +1431,59 @@ function setAppEnabled(name,on){
   const app=wlDraft.apps.find(a=>a.name===name);
   if(app){ app.enabled=on; renderWhitelist(); }
 }
+/* ---------- 分组 ---------- */
+function ensureGroups(){
+  if(!Array.isArray(wlDraft.groups)) wlDraft.groups=[];
+  const cats=[...new Set((wlDraft.apps||[]).map(a=>a.cat||"").filter(Boolean))];
+  cats.forEach(c=>{ if(!wlDraft.groups.includes(c)) wlDraft.groups.push(c); });
+  wlDraft.groups=wlDraft.groups.filter(g=>typeof g==="string"&&g.trim());
+}
+function addGroup(){
+  const n=prompt("新建分组名称（例如：工作、娱乐、学习）","");
+  if(n===null) return;
+  const t=n.trim();
+  if(!t) return;
+  if(wlDraft.groups.includes(t)){ alert("分组「"+t+"」已存在"); return; }
+  wlDraft.groups.push(t);
+  renderWhitelist();
+}
+function deleteGroup(name){
+  if(!confirm("删除分组「"+name+"」？\n里面的软件会移到「未分组」，不会被删掉。")) return;
+  (wlDraft.apps||[]).forEach(a=>{ if((a.cat||"")===name) a.cat=""; });
+  wlDraft.groups=(wlDraft.groups||[]).filter(g=>g!==name);
+  renderWhitelist();
+}
+function moveToGroup(appName,group){
+  const app=wlDraft.apps.find(a=>a.name===appName);
+  if(!app) return;
+  app.cat=group||"";
+  renderWhitelist();
+}
+function bindGroupDnD(body){
+  body.querySelectorAll("[data-drag]").forEach(el=>{
+    el.setAttribute("draggable","true");
+    el.ondragstart=(e)=>{
+      e.dataTransfer.setData("text/plain", el.dataset.drag);
+      e.dataTransfer.effectAllowed="move";
+      el.style.opacity=".45";
+    };
+    el.ondragend=()=>{ el.style.opacity=""; };
+  });
+  body.querySelectorAll("[data-group]").forEach(zone=>{
+    zone.ondragover=(e)=>{
+      e.preventDefault();
+      e.dataTransfer.dropEffect="move";
+      zone.style.background="rgba(120,180,255,.10)";
+    };
+    zone.ondragleave=()=>{ zone.style.background=""; };
+    zone.ondrop=(e)=>{
+      e.preventDefault();
+      zone.style.background="";
+      const name=e.dataTransfer.getData("text/plain");
+      if(name) moveToGroup(name, zone.dataset.group);
+    };
+  });
+}
 async function loadWhitelist(force){
   const body=document.getElementById("settingsBody");
   body.innerHTML='<div class="back" id="wlBack">‹ 返回设置</div><div class="empty" style="padding:40px 0">正在扫描本机软件…</div>';
@@ -1485,22 +1538,39 @@ function renderWhitelist(){
     '</div>'+
     '</div>';
   if(WL_TAB==="added"){
+    ensureGroups();
     const added=(wlDraft.apps||[]).filter(a=>a.enabled!==false);
+    const groups=wlDraft.groups||[];
+    const bucket={};
+    added.forEach(a=>{
+      const c=(a.cat&&groups.includes(a.cat))?a.cat:"";
+      (bucket[c]=bucket[c]||[]).push(a);
+    });
+    const row=(a)=>'<label data-added="'+esc(a.name)+'" data-drag="'+esc(a.name)+'" style="cursor:grab">'+
+        '<input type="checkbox" checked data-en="'+esc(a.name)+'">'+esc(a.name)+
+        (a.detail?' <span style="font-size:9px;color:#7FE6D6">明细</span>':'')+'</label>';
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">'+
-       '<div class="hint">已加入白名单 <b style="color:#C9A5FF">'+added.length+'</b> 个 · <b>右键</b>可重命名 / 移除</div></div>';
+       '<div class="hint">已加入 <b style="color:#C9A5FF">'+added.length+'</b> 个 · <b>拖动</b>可换分组 · <b>右键</b>重命名 / 移除</div>'+
+       '<button class="btn ghost" id="wlNewGroup" style="padding:4px 10px;font-size:11.5px">＋ 新建分组</button></div>';
     if(!added.length){
       h+='<div class="hint">还没有加入任何软件。去「预设」或「全部」里勾选，或在「未统计」里一键加入。</div>';
     } else {
-      const ga={};
-      added.forEach(a=>{const c=a.cat||"其他";(ga[c]=ga[c]||[]).push(a);});
-      Object.entries(ga).forEach(([cat,list])=>{
-        h+='<div class="wl-group"><div class="wl-head">'+esc(cat)+
+      groups.forEach(cat=>{
+        const list=bucket[cat]||[];
+        h+='<div class="wl-group" data-group="'+esc(cat)+'" style="border-radius:9px;transition:.15s">'+
+           '<div class="wl-head" data-ghead="'+esc(cat)+'" style="cursor:context-menu">'+esc(cat)+
            '<span class="count">'+list.length+' 个</span></div><div class="wl-items">'+
-           list.map(a=>'<label data-added="'+esc(a.name)+'" style="cursor:context-menu">'+
-             '<input type="checkbox" checked data-en="'+esc(a.name)+'">'+esc(a.name)+
-             (a.detail?' <span style="font-size:9px;color:#7FE6D6">明细</span>':'')+
-           '</label>').join("")+'</div></div>';
+           (list.length?list.map(row).join("")
+             :'<span style="font-size:11px;color:#5F7488">（空，把软件拖到这里）</span>')+
+           '</div></div>';
       });
+      const rest=bucket[""]||[];
+      h+='<div class="wl-group" data-group="" style="border-radius:9px;transition:.15s;border:1px dashed rgba(120,180,255,.18)">'+
+         '<div class="wl-head" style="cursor:default">未分组'+
+         '<span class="count">'+rest.length+' 个 · 拖到上面可归组</span></div><div class="wl-items">'+
+         (rest.length?rest.map(row).join("")
+           :'<span style="font-size:11px;color:#5F7488">没有未分组的软件</span>')+
+         '</div></div>';
     }
   } else if(WL_TAB==="preset"){
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'+
@@ -1509,7 +1579,7 @@ function renderWhitelist(){
        '<div style="display:flex;gap:8px"><button class="btn ghost" id="wlRescan" style="padding:4px 10px;font-size:11.5px">重新检测</button>'+
        '<button class="btn ghost" id="wlPickInstalled" style="padding:4px 10px;font-size:11.5px">全选已安装</button></div></div>';
     const g={};
-    wlDraft.apps.forEach(a=>{const c=a.cat||"其他";(g[c]=g[c]||[]).push(a);});
+    wlDraft.apps.forEach(a=>{const c=a.cat||"未分组";(g[c]=g[c]||[]).push(a);});
     Object.entries(g).forEach(([cat,list])=>{
       const shown=list.filter(a=>det[a.name]!==false);
       if(!shown.length) return;
@@ -1579,6 +1649,16 @@ function renderWhitelist(){
         ]);
       };
     });
+    const ng=document.getElementById("wlNewGroup");
+    if(ng) ng.onclick=addGroup;
+    body.querySelectorAll("[data-ghead]").forEach(el=>{
+      el.oncontextmenu=(e)=>{
+        e.preventDefault();
+        const g=el.dataset.ghead;
+        showCtx(e,[{label:"删除分组「"+g+"」", danger:true, fn:()=>deleteGroup(g)}]);
+      };
+    });
+    bindGroupDnD(body);
   } else if(WL_TAB==="preset"){
     document.getElementById("wlRescan").onclick=async()=>{SCAN=null;ALLP=null;loadWhitelist(true);};
     document.getElementById("wlPickInstalled").onclick=()=>{
@@ -1665,6 +1745,7 @@ async function saveSettings(){
   const _fs=document.getElementById("setFs");
   if(_fs) CFG.fullscreen_exempt = _fs.value==="1";
   CFG.apps=wlDraft.apps;
+  CFG.groups=wlDraft.groups||[];
   const payload=Object.assign({}, CFG, {
     renames: Object.entries(RENAMES).map(([from,to])=>({from:from,to:to}))
   });
@@ -1857,7 +1938,7 @@ class Handler(BaseHTTPRequestHandler):
             cfg = load_cfg()
             for k in ("poll_seconds", "idle_seconds", "checkpoint_seconds",
                       "record_title", "compression", "detail_retain_days",
-                      "timeline_mode", "apps", "fullscreen_exempt"):
+                      "timeline_mode", "apps", "groups", "fullscreen_exempt"):
                 if k in body:
                     cfg[k] = body[k]
             save_cfg(cfg)
