@@ -304,6 +304,20 @@ def build_focus(con, app, title, rng):
             "sessions": sessions}
 
 
+def group_items(apps, cfg_map):
+    """把「应用 → 秒」按配置里的 cat 汇总成分组时长（未设 cat 的归「未分组」）。"""
+    totals = {}
+    for name, sec in apps.items():
+        if not sec or sec <= 0:
+            continue
+        cat = (cfg_map.get(name) or {}).get("cat") or ""
+        cat = cat.strip()
+        totals[cat] = totals.get(cat, 0) + sec
+    out = [{"name": (k or "未分组"), "sec": round(v)}
+           for k, v in sorted(totals.items(), key=lambda kv: -kv[1])]
+    return out
+
+
 def app_items(apps, titles, cfg_map, limit=None):
     total = sum(apps.values())
     out = []
@@ -337,7 +351,8 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
                  "start": x["start"], "end": x["end"]}
                 for x in _clip_session_rows(con, today, "AND " + _cond2) if x["sec"] >= 10]
     today_p = {"label": today.strftime("%Y-%m-%d"), "total": round(total),
-               "apps": items, "hours": hours, "sessions": sessions}
+               "apps": items, "hours": hours, "sessions": sessions,
+               "groups": group_items(apps, cfg_map)}
 
     # 历史汇总（供周/月/季/年）
     hist_start = today - datetime.timedelta(days=900)
@@ -385,7 +400,8 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
     y_items, y_total = app_items(y_apps, y_titles, cfg_map, 12)
 
     month_entry = {"label": today.strftime("%Y-%m"), "total": round(m_total),
-                   "apps": m_items, "series": month_series}
+                   "apps": m_items, "series": month_series,
+                   "groups": group_items(m_apps, cfg_map)}
     default_tab = "today"
 
     if focus_date:
@@ -456,10 +472,12 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
             "today": today_p,
             "week": {"label": "%s ~ %s" % (ws.strftime("%m-%d"), today.strftime("%m-%d")),
                      "total": round(w_total), "prev_total": prev_week, "apps": w_items,
-                     "labels": week_labels, "series": week_series, "dates": week_dates},
+                     "labels": week_labels, "series": week_series, "dates": week_dates,
+                     "groups": group_items(w_apps, cfg_map)},
             "month": month_entry,
             "year": {"label": str(today.year), "total": round(y_total),
-                     "apps": y_items, "series": y_series},
+                     "apps": y_items, "series": y_series,
+                     "groups": group_items(y_apps, cfg_map)},
         },
     }
 
@@ -1101,6 +1119,28 @@ function appList(apps){
     return h;
   }).join("");
 }
+function groupStats(list){
+  if(!list||!list.length) return "";
+  const total=list.reduce((s,x)=>s+(x.sec||0),0)||1;
+  const max=Math.max.apply(null,list.map(x=>x.sec||1).concat([1]));
+  const lbl={today:"今日",week:"本周",month:"本月",year:"本年"}[active]||"";
+  return '<div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(120,180,255,.12)">'+
+    '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px">'+
+      '<div style="font-size:12px;color:#8FA3B8;font-weight:600;letter-spacing:.3px">分组统计 · '+lbl+'</div>'+
+      '<div style="font-size:10.5px;color:#5F7488">合计 '+fmt(total)+'</div>'+
+    '</div>'+
+    list.slice(0,8).map((g,i)=>{
+      const w=Math.max(3,(g.sec||0)/max*100);
+      const c=PALETTE[i%PALETTE.length];
+      return '<div style="display:flex;align-items:center;gap:8px;margin:5px 0">'+
+        '<div style="width:76px;font-size:11.5px;color:#A9C0D4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(g.name)+'">'+esc(g.name)+'</div>'+
+        '<div style="flex:1;height:6px;border-radius:3px;background:rgba(120,180,255,.08);overflow:hidden">'+
+          '<div style="width:'+w+'%;height:100%;border-radius:3px;background:'+c+'"></div></div>'+
+        '<div style="width:74px;text-align:right;font-size:11px;color:#9FB3C8">'+fmt(g.sec||0)+'</div>'+
+        '<div style="width:32px;text-align:right;font-size:10.5px;color:#5F7488">'+Math.round((g.sec||0)/total*100)+'%</div>'+
+      '</div>';
+    }).join("")+'</div>';
+}
 function timeline(p){
   const hours=p.hours||[];
   const max=Math.max(1,...hours.map(segs=>segs.reduce((s,x)=>s+x[1],0)));
@@ -1227,7 +1267,7 @@ function render(){
   if(DATA.focus){ renderFocus(); return; }
   const p=DATA.periods[active];
   document.getElementById("cards").innerHTML=cards(p);
-  document.getElementById("apps").innerHTML=appList(p.apps);
+  document.getElementById("apps").innerHTML=appList(p.apps)+groupStats(p.groups);
   document.getElementById("apps").querySelectorAll(".row").forEach(r=>{
     r.querySelector(".nm").onclick=()=>{selected=(selected===r.dataset.app)?null:r.dataset.app;render();};
   });
@@ -1427,6 +1467,26 @@ function renameApp(oldName){
   RENAMES[from]=t;
   renderWhitelist();
 }
+function renameGroup(oldName){
+  const nn=prompt("重命名分组「"+oldName+"」\n\n组内软件会一起归到新分组名。", oldName);
+  if(nn===null) return;
+  const t=nn.trim();
+  if(!t||t===oldName) return;
+  if((wlDraft.groups||[]).includes(t)){ alert("分组「"+t+"」已存在"); return; }
+  wlDraft.groups=(wlDraft.groups||[]).map(g=>g===oldName?t:g);
+  (wlDraft.apps||[]).forEach(a=>{ if((a.cat||"")===oldName) a.cat=t; });
+  renderWhitelist();
+}
+function draftGroupSec(cat){
+  // 按「草稿里的分组映射 + 今日应用时长」估算，改完分组立刻能看到数字变化
+  const apps=(DATA.periods&&DATA.periods.today&&DATA.periods.today.apps)||[];
+  let sum=0;
+  apps.forEach(x=>{
+    const a=(wlDraft.apps||[]).find(z=>z.name===x.name);
+    if(((a&&a.cat)||"")===cat) sum+=(x.sec||0);
+  });
+  return sum;
+}
 function setAppEnabled(name,on){
   const app=wlDraft.apps.find(a=>a.name===name);
   if(app){ app.enabled=on; renderWhitelist(); }
@@ -1557,17 +1617,19 @@ function renderWhitelist(){
     } else {
       groups.forEach(cat=>{
         const list=bucket[cat]||[];
+        const gsec=draftGroupSec(cat);
         h+='<div class="wl-group" data-group="'+esc(cat)+'" style="border-radius:9px;transition:.15s">'+
            '<div class="wl-head" data-ghead="'+esc(cat)+'" style="cursor:context-menu">'+esc(cat)+
-           '<span class="count">'+list.length+' 个</span></div><div class="wl-items">'+
+           '<span class="count">'+list.length+' 个'+(gsec>=1?' · 今日 '+fmt(gsec):'')+'</span></div><div class="wl-items">'+
            (list.length?list.map(row).join("")
              :'<span style="font-size:11px;color:#5F7488">（空，把软件拖到这里）</span>')+
            '</div></div>';
       });
       const rest=bucket[""]||[];
+      const rsec=draftGroupSec("");
       h+='<div class="wl-group" data-group="" style="border-radius:9px;transition:.15s;border:1px dashed rgba(120,180,255,.18)">'+
          '<div class="wl-head" style="cursor:default">未分组'+
-         '<span class="count">'+rest.length+' 个 · 拖到上面可归组</span></div><div class="wl-items">'+
+         '<span class="count">'+rest.length+' 个'+(rsec>=1?' · 今日 '+fmt(rsec):'')+' · 拖到上面可归组</span></div><div class="wl-items">'+
          (rest.length?rest.map(row).join("")
            :'<span style="font-size:11px;color:#5F7488">没有未分组的软件</span>')+
          '</div></div>';
@@ -1655,7 +1717,10 @@ function renderWhitelist(){
       el.oncontextmenu=(e)=>{
         e.preventDefault();
         const g=el.dataset.ghead;
-        showCtx(e,[{label:"删除分组「"+g+"」", danger:true, fn:()=>deleteGroup(g)}]);
+        showCtx(e,[
+          {label:"重命名分组", fn:()=>renameGroup(g)},
+          {label:"删除分组「"+g+"」", danger:true, fn:()=>deleteGroup(g)}
+        ]);
       };
     });
     bindGroupDnD(body);

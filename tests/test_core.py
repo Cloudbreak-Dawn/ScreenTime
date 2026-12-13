@@ -250,5 +250,20 @@ class TestRename(unittest.TestCase):
         self.assertEqual(server.apply_rename(con, "a", "a"), 0)
 
 
+class TestGroupTotals(unittest.TestCase):
+    """按分组汇总时长：同组相加，没设 cat 的归「未分组」。"""
+
+    def test_sums_by_category(self):
+        apps = {"游戏甲": 100.0, "游戏乙": 50.0, "散装": 30.0, "零秒": 0.0}
+        cfg_map = {"游戏甲": {"cat": "游戏"}, "游戏乙": {"cat": "游戏"}, "散装": {}}
+        rows = {r["name"]: r["sec"] for r in server.group_items(apps, cfg_map)}
+        self.assertEqual(rows["游戏"], 150)
+        self.assertEqual(rows["未分组"], 30)
+        self.assertNotIn("零秒", rows)
+
+    def test_empty_input(self):
+        self.assertEqual(server.group_items({}, {}), [])
+
+
 if __name__ == "__main__":
     unittest.main()
