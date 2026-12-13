@@ -1,0 +1,53 @@
+{
+  "version": "1.0.0",
+  "port": 12138,
+  "host_alias": "127.0.0.1",
+  "poll_seconds": 2,
+  "idle_seconds": 120,
+  "checkpoint_seconds": 30,
+  "record_title": true,
+  "detail_retain_days": 7,
+  "compression": "D",
+  "timeline_mode": "stack",
+  "apps": [
+    { "name": "微信", "cat": "社交", "enabled": true, "detail": true, "match": ["\\weixin\\", "weixin.exe", "wechat"] },
+    { "name": "QQ", "cat": "社交", "enabled": true, "match": ["\\qq.exe", "\\qq\\"] },
+    { "name": "钉钉", "cat": "社交", "enabled": true, "match": ["dingtalk"] },
+    { "name": "飞书", "cat": "社交", "enabled": true, "match": ["feishu"] },
+    { "name": "腾讯会议", "cat": "社交", "enabled": true, "match": ["wemeet"] },
+
+    { "name": "VS Code", "cat": "办公", "enabled": true, "detail": true, "match": ["\\code.exe"] },
+    { "name": "WPS", "cat": "办公", "enabled": true, "match": ["\\wps.exe", "kingsoft\\wps office"] },
+    { "name": "Word", "cat": "办公", "enabled": true, "match": ["winword"] },
+    { "name": "Excel", "cat": "办公", "enabled": true, "match": ["\\excel.exe"] },
+    { "name": "PowerPoint", "cat": "办公", "enabled": true, "match": ["powerpnt"] },
+
+    { "name": "Chrome", "cat": "浏览器", "enabled": true, "match": ["chrome.exe"] },
+    { "name": "Edge", "cat": "浏览器", "enabled": true, "match": ["msedge.exe"] },
+    { "name": "Firefox", "cat": "浏览器", "enabled": true, "match": ["firefox.exe"] },
+
+    { "name": "PotPlayer", "cat": "影音", "enabled": true, "match": ["potplayer"] },
+    { "name": "网易云音乐", "cat": "影音", "enabled": true, "match": ["cloudmusic"] },
+    { "name": "哔哩哔哩", "cat": "影音", "enabled": true, "match": ["bilibili"] },
+
+    { "name": "Everything", "cat": "工具", "enabled": true, "match": ["everything"] },
+    { "name": "ToDesk", "cat": "工具", "enabled": true, "match": ["todesk"] }
+  ],
+  "exclude_paths": [
+    "\\windows\\system32\\",
+    "\\windows\\syswow64\\",
+    "\\windows\\explorer.exe",
+    "\\windowsapps\\"
+  ],
+  "exclude_exe": [
+    "explorer.exe",
+    "SearchHost.exe",
+    "StartMenuExperienceHost.exe",
+    "ShellExperienceHost.exe",
+    "LogonUI.exe",
+    "LockApp.exe",
+    "TextInputHost.exe",
+    "ApplicationFrameHost.exe"
+  ],
+  "fullscreen_exempt": true
+}

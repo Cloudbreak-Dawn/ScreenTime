@@ -1,0 +1,140 @@
+# -*- coding: utf-8 -*-
+"""核心逻辑单元测试：不读真实数据库，全部用内存 SQLite。
+
+运行：python -m unittest discover -s tests -v
+"""
+import datetime
+import os
+import sqlite3
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import demo_data  # noqa: E402
+import merge      # noqa: E402
+import server     # noqa: E402
+
+
+def new_db():
+    con = sqlite3.connect(":memory:")
+    server.ensure(con)
+    return con
+
+
+def add_event(con, start, end, app="A", title="t", sec=None, exe="C:\\x\\a.exe"):
+    if sec is None:
+        sec = (end - start).total_seconds()
+    con.execute(
+        "INSERT INTO events(ts_start, ts_end, app, exe, title, seconds) VALUES(?,?,?,?,?,?)",
+        (start.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S"),
+         app, exe, title, sec))
+    con.commit()
+
+
+class TestCrossMidnight(unittest.TestCase):
+    """跨零点会话必须按 00:00 切开，两天相加等于原时长。"""
+
+    def test_split_into_two_days(self):
+        con = new_db()
+        st = datetime.datetime(2026, 6, 1, 23, 59, 0)
+        en = datetime.datetime(2026, 6, 2, 0, 1, 0)      # 120 秒，各 60
+        add_event(con, st, en)
+        d1, d2 = datetime.date(2026, 6, 1), datetime.date(2026, 6, 2)
+
+        _, _, t1, h1 = server.load_range(con, d1, d1)
+        _, _, t2, h2 = server.load_range(con, d2, d2)
+
+        self.assertAlmostEqual(t1[d1.isoformat()], 60.0, places=1)
+        self.assertAlmostEqual(t2[d2.isoformat()], 60.0, places=1)
+        self.assertAlmostEqual(h1[23]["A"], 60.0, places=1)
+        self.assertAlmostEqual(h2[0]["A"], 60.0, places=1)
+        self.assertAlmostEqual(t1[d1.isoformat()] + t2[d2.isoformat()], 120.0, places=1)
+
+    def test_single_day_query_only_counts_that_day(self):
+        con = new_db()
+        add_event(con, datetime.datetime(2026, 6, 1, 23, 59, 0),
+                  datetime.datetime(2026, 6, 2, 0, 1, 0))
+        apps, _, _, _ = server.load_range(con, datetime.date(2026, 6, 2),
+                                          datetime.date(2026, 6, 2))
+        # 第二天只应拿到 60 秒，而不是整段 120 秒
+        self.assertAlmostEqual(apps["A"], 60.0, places=1)
+
+
+class TestSampleIsolation(unittest.TestCase):
+    def test_samples_hidden_and_restorable(self):
+        con = new_db()
+        now = datetime.datetime.now().replace(microsecond=0)
+        add_event(con, now - datetime.timedelta(minutes=10), now, app="REAL")
+
+        n = demo_data.insert_samples(con)
+        self.assertGreater(n, 0)
+        self.assertTrue(demo_data.has_samples(con))
+
+        # 示例开启期间，看板只看到示例应用
+        today = datetime.date.today()
+        apps, _, _, _ = server.load_range(con, today, today)
+        self.assertNotIn("REAL", apps)
+
+        demo_data.clear_samples(con)
+        self.assertFalse(demo_data.has_samples(con))
+        apps, _, _, _ = server.load_range(con, today, today)
+        self.assertIn("REAL", apps)
+
+
+class TestCompress(unittest.TestCase):
+    def test_splits_by_day_and_removes_detail(self):
+        con = new_db()
+        old_start = datetime.datetime.now() - datetime.timedelta(days=10)
+        old_start = old_start.replace(hour=23, minute=30, second=0, microsecond=0)
+        old_end = old_start + datetime.timedelta(hours=1)
+        add_event(con, old_start, old_end, app="G", title="会话")
+
+        cfg = {"compression": "D", "detail_retain_days": 7}
+        merge.compress(con, cfg, verbose=False)
+
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
+        rows = con.execute("SELECT date, hour, title, seconds FROM agg").fetchall()
+        self.assertEqual(len(rows), 2)                       # 23:30-24:00 与 00:00-00:30
+        self.assertAlmostEqual(sum(r[3] for r in rows), 3600.0, places=0)
+        hours = sorted(r[1] for r in rows)
+        self.assertEqual(hours, [0, 23])
+
+    def test_scheme_a_drops_hour_and_title(self):
+        con = new_db()
+        st = (datetime.datetime.now() - datetime.timedelta(days=10)).replace(minute=0, second=0)
+        add_event(con, st, st + datetime.timedelta(minutes=30), app="G", title="会话")
+        merge.compress(con, {"compression": "A", "detail_retain_days": 7}, verbose=False)
+        rows = con.execute("SELECT hour, title FROM agg").fetchall()
+        self.assertEqual(rows, [(-1, "")])
+
+
+class TestConfigIO(unittest.TestCase):
+    def test_atomic_save_and_load(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old_path = server.CONFIG_PATH
+            try:
+                server.CONFIG_PATH = os.path.join(tmp, "config.json")
+                cfg = {"port": 1, "apps": [{"name": "X", "match": ["x"]}]}
+                server.save_cfg(cfg)
+                self.assertEqual(server.load_cfg(), cfg)
+                self.assertFalse(os.path.exists(server.CONFIG_PATH + ".tmp"))
+            finally:
+                server.CONFIG_PATH = old_path
+
+
+class TestDetailToggle(unittest.TestCase):
+    def test_titles_only_when_detail_enabled(self):
+        apps = {"A": 100.0, "B": 50.0}
+        titles = {"A": {"t1": 100.0}, "B": {"t2": 50.0}}
+        cfg_map = {"A": {"detail": True}, "B": {"detail": False}}
+        items, total = server.app_items(apps, titles, cfg_map)
+        by_name = {i["name"]: i for i in items}
+        self.assertIn("titles", by_name["A"])
+        self.assertNotIn("titles", by_name["B"])
+        self.assertEqual(total, 150.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
