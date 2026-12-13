@@ -169,5 +169,57 @@ class TestUnmatchedDiagnostic(unittest.TestCase):
         self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
 
 
+class TestUnmatchedTick(unittest.TestCase):
+    """模拟前台窗口，验证 tick() 能把「不在白名单」的程序累计并落表。"""
+
+    def test_tick_records_unmatched_then_flushes_on_switch(self):
+        import types
+        import collector
+
+        con = sqlite3.connect(":memory:")
+        collector.ensure_schema(con)
+        cfg = {"apps": [{"name": "Good", "enabled": True, "match": ["good.exe"]}],
+               "exclude_exe": [], "exclude_paths": [], "poll_seconds": 2}
+        c = collector.Collector(cfg, con)
+
+        orig = (collector.user32, collector.is_locked, collector.idle_seconds,
+                collector.is_fullscreen, collector.get_pid, collector.get_exe_path,
+                collector.get_title, collector.resolve_uwp_pid)
+        try:
+            collector.user32 = types.SimpleNamespace(GetForegroundWindow=lambda: 123)
+            collector.is_locked = lambda: False
+            collector.idle_seconds = lambda: 0
+            collector.is_fullscreen = lambda h: False
+            collector.get_pid = lambda h: 4242
+            collector.resolve_uwp_pid = lambda h: None
+            collector.get_title = lambda h: "标题"
+            collector.get_exe_path = lambda pid: r"C:\x\badapp.exe"
+
+            # 每次让 dt 生效（模拟已经过了 5 秒）
+            c._last_tick -= 5
+            c.tick()
+            c._last_tick -= 5
+            c.tick()
+            self.assertTrue(c.un)
+            self.assertEqual(c.un["exe"], "badapp.exe")
+
+            # 切到白名单程序 → 触发落表
+            collector.get_exe_path = lambda pid: r"C:\x\good.exe"
+            c.path_cache.clear()
+            c._last_tick -= 5
+            c.tick()
+
+            rows = con.execute("SELECT exe, seconds FROM unmatched").fetchall()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0][0], "badapp.exe")
+            self.assertGreater(rows[0][1], 2)
+            # 正式统计里应只出现白名单那个
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
+        finally:
+            (collector.user32, collector.is_locked, collector.idle_seconds,
+             collector.is_fullscreen, collector.get_pid, collector.get_exe_path,
+             collector.get_title, collector.resolve_uwp_pid) = orig
+
+
 if __name__ == "__main__":
     unittest.main()
