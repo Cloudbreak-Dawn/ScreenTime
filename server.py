@@ -1347,7 +1347,7 @@ function renderSettings(){
     '<button class="btn ghost" id="cancel">取消</button><button class="btn" id="save">保存</button></div>';
 
   document.getElementById("cancel").onclick=closeSettings;
-  document.getElementById("openWl").onclick=()=>{WL_TAB="preset";SCAN=null;ALLP=null;UNMATCHED=null;loadWhitelist(false);};
+  document.getElementById("openWl").onclick=()=>{WL_TAB="added";SCAN=null;ALLP=null;UNMATCHED=null;RENAMES={};loadWhitelist(false);};
   const _oc=document.getElementById("openComp");
   if(_oc)_oc.onclick=openCompInfo;
   document.getElementById("save").onclick=saveSettings;
@@ -1358,7 +1358,7 @@ function renderSettings(){
     if(r.ok){closeSettings();setTimeout(()=>location.reload(),200);}else alert("操作失败");
   };
 }
-let SCAN=null, ALLP=null, UNMATCHED=null, WL_TAB="preset";
+let SCAN=null, ALLP=null, UNMATCHED=null, RENAMES={}, WL_TAB="added";
 async function ensureScan(force){
   if(!SCAN||force){
     try{ SCAN=await (await fetch("/api/scan"+(force?"?force=1":""))).json(); }
@@ -1388,6 +1388,48 @@ function addToWhitelistFromUnmatched(it){
   } else {
     wlDraft.apps.push({name:name, cat:"自定义", enabled:true, detail:false, match:[key]});
   }
+}
+/* ---------- 右键菜单 ---------- */
+let _ctx=null;
+function closeCtx(){ if(_ctx){ _ctx.remove(); _ctx=null; } }
+function showCtx(ev, items){
+  closeCtx();
+  const d=document.createElement("div");
+  d.style.cssText="position:fixed;z-index:9999;min-width:140px;padding:5px;border-radius:10px;"+
+    "background:linear-gradient(160deg,#16232f,#0d151d);border:1px solid rgba(120,180,255,.22);"+
+    "box-shadow:0 16px 40px -18px rgba(0,0,0,.9);font-size:12.5px;color:#D6E4F3";
+  d.innerHTML=items.map((it,i)=>'<div data-ci="'+i+'" style="padding:6px 10px;border-radius:7px;cursor:pointer'+
+    (it.danger?';color:#FF9AA2':'')+'">'+esc(it.label)+'</div>').join("");
+  document.body.appendChild(d);
+  const r=d.getBoundingClientRect();
+  d.style.left=Math.min(ev.clientX, window.innerWidth-r.width-8)+"px";
+  d.style.top=Math.min(ev.clientY, window.innerHeight-r.height-8)+"px";
+  d.querySelectorAll("[data-ci]").forEach(el=>{
+    el.onmouseenter=()=>el.style.background="rgba(120,180,255,.14)";
+    el.onmouseleave=()=>el.style.background="transparent";
+    el.onclick=(e)=>{ e.stopPropagation(); const it=items[+el.dataset.ci]; closeCtx(); if(it&&it.fn) it.fn(); };
+  });
+  _ctx=d;
+}
+document.addEventListener("click", closeCtx);
+document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeCtx(); });
+function renameApp(oldName){
+  const app=wlDraft.apps.find(a=>a.name===oldName);
+  if(!app) return;
+  const nn=prompt("重命名「"+oldName+"」\n\n只改显示名，匹配规则不变。\n保存时会把历史记录里的旧名字一起改过来。", oldName);
+  if(nn===null) return;
+  const t=nn.trim();
+  if(!t||t===oldName) return;
+  if(wlDraft.apps.some(a=>a.name===t)){ alert("已经有同名应用「"+t+"」了"); return; }
+  app.name=t;
+  let from=oldName;
+  for(const k in RENAMES){ if(RENAMES[k]===oldName){ from=k; delete RENAMES[k]; break; } }
+  RENAMES[from]=t;
+  renderWhitelist();
+}
+function setAppEnabled(name,on){
+  const app=wlDraft.apps.find(a=>a.name===name);
+  if(app){ app.enabled=on; renderWhitelist(); }
 }
 async function loadWhitelist(force){
   const body=document.getElementById("settingsBody");
@@ -1434,13 +1476,33 @@ function renderWhitelist(){
   const all=(ALLP&&ALLP.programs)||[];
   let h='<div class="back" id="wlBack">‹ 返回设置</div>'+
     '<div class="wltabs">'+
+    '<div class="wltab'+(WL_TAB==="added"?" on":"")+'" data-t="added">已加入'+
+      ' <b style="color:#7FE6D6">'+(wlDraft.apps||[]).filter(a=>a.enabled!==false).length+'</b></div>'+
     '<div class="wltab'+(WL_TAB==="preset"?" on":"")+'" data-t="preset">预设</div>'+
     '<div class="wltab'+(WL_TAB==="all"?" on":"")+'" data-t="all">全部</div>'+
     '<div class="wltab'+(WL_TAB==="unmatched"?" on":"")+'" data-t="unmatched">未统计'+
       ((UNMATCHED&&UNMATCHED.items&&UNMATCHED.items.length)?' <b style="color:#F6BD16">'+UNMATCHED.items.length+'</b>':'')+
     '</div>'+
     '</div>';
-  if(WL_TAB==="preset"){
+  if(WL_TAB==="added"){
+    const added=(wlDraft.apps||[]).filter(a=>a.enabled!==false);
+    h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">'+
+       '<div class="hint">已加入白名单 <b style="color:#C9A5FF">'+added.length+'</b> 个 · <b>右键</b>可重命名 / 移除</div></div>';
+    if(!added.length){
+      h+='<div class="hint">还没有加入任何软件。去「预设」或「全部」里勾选，或在「未统计」里一键加入。</div>';
+    } else {
+      const ga={};
+      added.forEach(a=>{const c=a.cat||"其他";(ga[c]=ga[c]||[]).push(a);});
+      Object.entries(ga).forEach(([cat,list])=>{
+        h+='<div class="wl-group"><div class="wl-head">'+esc(cat)+
+           '<span class="count">'+list.length+' 个</span></div><div class="wl-items">'+
+           list.map(a=>'<label data-added="'+esc(a.name)+'" style="cursor:context-menu">'+
+             '<input type="checkbox" checked data-en="'+esc(a.name)+'">'+esc(a.name)+
+             (a.detail?' <span style="font-size:9px;color:#7FE6D6">明细</span>':'')+
+           '</label>').join("")+'</div></div>';
+      });
+    }
+  } else if(WL_TAB==="preset"){
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'+
        '<div class="hint">预设规则 · 本机已装 <b style="color:#C9A5FF">'+inst+'</b>/'+total+
        (SCAN&&SCAN.scanned_at?' · '+esc(SCAN.scanned_at):'')+'</div>'+
@@ -1504,7 +1566,20 @@ function renderWhitelist(){
     if(WL_TAB==="unmatched"&&!UNMATCHED){ await ensureUnmatched(false); }
     renderWhitelist();
   });
-  if(WL_TAB==="preset"){
+  if(WL_TAB==="added"){
+    body.querySelectorAll("[data-en]").forEach(cb=>{
+      cb.onchange=()=>setAppEnabled(cb.dataset.en, cb.checked);
+    });
+    body.querySelectorAll("[data-added]").forEach(el=>{
+      el.oncontextmenu=(e)=>{
+        e.preventDefault();
+        showCtx(e,[
+          {label:"重命名", fn:()=>renameApp(el.dataset.added)},
+          {label:"移出白名单", danger:true, fn:()=>setAppEnabled(el.dataset.added,false)}
+        ]);
+      };
+    });
+  } else if(WL_TAB==="preset"){
     document.getElementById("wlRescan").onclick=async()=>{SCAN=null;ALLP=null;loadWhitelist(true);};
     document.getElementById("wlPickInstalled").onclick=()=>{
       wlDraft.apps.forEach(a=>{ if(det[a.name]) a.enabled=true; });
@@ -1523,12 +1598,37 @@ function renderWhitelist(){
         if(a)a.enabled=cb.checked;
       };
     });
+    body.querySelectorAll("label[data-name]").forEach(el=>{
+      el.oncontextmenu=(e)=>{
+        e.preventDefault();
+        const nm=el.dataset.name;
+        showCtx(e,[
+          {label:"重命名", fn:()=>renameApp(nm)},
+          {label:"移出白名单", danger:true, fn:()=>setAppEnabled(nm,false)}
+        ]);
+      };
+    });
   } else if(WL_TAB==="all"){
     document.getElementById("wlAllRescan").onclick=async()=>{ALLP=null;await ensureAll(true);renderWhitelist();};
     body.querySelectorAll("[data-prog]").forEach(cb=>{
       cb.onchange=()=>{
         const p=all.find(x=>x.name===cb.dataset.prog);
         if(p) toggleProgram(p, cb.checked);
+      };
+    });
+    body.querySelectorAll("label").forEach(el=>{
+      const cb=el.querySelector("[data-prog]");
+      if(!cb) return;
+      el.oncontextmenu=(e)=>{
+        e.preventDefault();
+        const nm=cb.dataset.prog;
+        const inDraft=wlDraft.apps.some(a=>a.name===nm);
+        const items=[];
+        if(inDraft) items.push({label:"重命名", fn:()=>renameApp(nm)});
+        items.push(cb.checked
+          ? {label:"移出白名单", danger:true, fn:()=>{const p=all.find(x=>x.name===nm); if(p){toggleProgram(p,false);renderWhitelist();}}}
+          : {label:"加入白名单", fn:()=>{const p=all.find(x=>x.name===nm); if(p){toggleProgram(p,true);renderWhitelist();}}});
+        showCtx(e, items);
       };
     });
     body.querySelectorAll("[data-jump]").forEach(el=>{
@@ -1565,7 +1665,10 @@ async function saveSettings(){
   const _fs=document.getElementById("setFs");
   if(_fs) CFG.fullscreen_exempt = _fs.value==="1";
   CFG.apps=wlDraft.apps;
-  const r=await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(CFG)});
+  const payload=Object.assign({}, CFG, {
+    renames: Object.entries(RENAMES).map(([from,to])=>({from:from,to:to}))
+  });
+  const r=await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   if(r.ok){closeSettings();setTimeout(()=>location.reload(),400);}else{alert("保存失败");}
 }
 async function doClear(){
@@ -1758,6 +1861,19 @@ class Handler(BaseHTTPRequestHandler):
                 if k in body:
                     cfg[k] = body[k]
             save_cfg(cfg)
+            # 重命名：配置改完后，把历史记录里的旧名字一并迁移，避免看板拆成两条
+            renames = body.get("renames")
+            if isinstance(renames, list) and renames:
+                con = db()
+                try:
+                    ensure(con)
+                    for r in renames[:50]:
+                        if isinstance(r, dict):
+                            apply_rename(con, r.get("from"), r.get("to"))
+                except Exception as exc:
+                    log("rename failed: %r" % (exc,))
+                finally:
+                    con.close()
             restart_collector()
             self._send(200, json.dumps({"ok": True}), "application/json")
             return
@@ -1809,6 +1925,26 @@ class Handler(BaseHTTPRequestHandler):
 def html_escape(s):
     return (str(s).replace("&", "&amp;").replace("<", "&lt;")
             .replace(">", "&gt;").replace('"', "&quot;"))
+
+
+def apply_rename(con, old, new):
+    """把历史数据里的应用名从 old 改成 new（events 直接改；agg 需要合并同名桶）。"""
+    old = (old or "").strip()
+    new = (new or "").strip()
+    if not old or not new or old == new:
+        return 0
+    n = con.execute("UPDATE events SET app=? WHERE app=?", (new, old)).rowcount
+    rows = con.execute(
+        "SELECT date, hour, title, seconds FROM agg WHERE app=?", (old,)).fetchall()
+    for date, hour, title, sec in rows:
+        con.execute(
+            "INSERT INTO agg(date, app, hour, title, seconds) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(date, app, hour, title) DO UPDATE SET seconds = seconds + excluded.seconds",
+            (date, new, hour, title, sec))
+    if rows:
+        con.execute("DELETE FROM agg WHERE app=?", (old,))
+    con.commit()
+    return n
 
 
 def clear_data(con, scope):

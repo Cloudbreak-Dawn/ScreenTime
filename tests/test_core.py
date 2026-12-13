@@ -221,5 +221,34 @@ class TestUnmatchedTick(unittest.TestCase):
              collector.get_title, collector.resolve_uwp_pid) = orig
 
 
+class TestRename(unittest.TestCase):
+    """重命名要连历史一起迁移，否则看板会把同一个软件拆成两条。"""
+
+    def test_migrates_events_and_merges_agg(self):
+        con = new_db()
+        base = datetime.datetime(2026, 6, 1, 10, 0, 0)
+        add_event(con, base, base + datetime.timedelta(minutes=5), app="旧名", title="t")
+        add_event(con, base, base + datetime.timedelta(minutes=2), app="旧名", title="t2")
+        add_event(con, base, base + datetime.timedelta(minutes=3), app="新名", title="t")
+        con.execute("INSERT INTO agg(date,app,hour,title,seconds) VALUES('2026-06-01','旧名',10,'x',60)")
+        con.execute("INSERT INTO agg(date,app,hour,title,seconds) VALUES('2026-06-01','新名',10,'x',40)")
+        con.commit()
+
+        n = server.apply_rename(con, "旧名", "新名")
+        self.assertEqual(n, 2)
+        self.assertEqual(
+            con.execute("SELECT COUNT(*) FROM events WHERE app='旧名'").fetchone()[0], 0)
+        # agg 同名桶应合并相加
+        sec = con.execute(
+            "SELECT seconds FROM agg WHERE app='新名' AND date='2026-06-01' "
+            "AND hour=10 AND title='x'").fetchone()[0]
+        self.assertAlmostEqual(sec, 100.0, places=1)
+
+    def test_noop_inputs(self):
+        con = new_db()
+        self.assertEqual(server.apply_rename(con, "", "x"), 0)
+        self.assertEqual(server.apply_rename(con, "a", "a"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
