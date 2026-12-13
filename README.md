@@ -126,6 +126,12 @@ python -m unittest discover -s tests -v                              # 单元测
 
 测试覆盖：跨零点会话拆分、示例数据隔离、压缩按天切片、配置原子写、明细开关。CI 在 Windows 上跑 Python 3.10 / 3.12 / 3.14。
 
+### 反馈与问题
+
+- **Bug / 功能建议**：优先到 [Issues](https://github.com/Cloudbreak-Dawn/ScreenTime/issues) 提交，附上 Windows 版本、Python 版本、复现步骤和截图，处理最快。
+- **隐私相关问题**（数据误记、标题不该被记录等）或不便公开的内容：发邮件到 `Cloudbreak_Dawn@163.com`。
+- 提 Issue 前先搜一下是否已有同类问题；**不要贴含真实窗口标题的截图**（那会泄露你自己的隐私——可先用「设置 → 示例数据」生成一张干净的图）。
+
 ### License
 
 MIT，见 [LICENSE](LICENSE)。
