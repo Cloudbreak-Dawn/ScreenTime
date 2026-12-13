@@ -136,5 +136,38 @@ class TestDetailToggle(unittest.TestCase):
         self.assertEqual(total, 150.0)
 
 
+class TestUnmatchedDiagnostic(unittest.TestCase):
+    """未白名单的前台程序只进诊断表，不进正式统计。"""
+
+    def _collector(self):
+        import collector
+        con = sqlite3.connect(":memory:")
+        collector.ensure_schema(con)
+        cfg = {"apps": [], "exclude_exe": [], "exclude_paths": [], "poll_seconds": 2}
+        return collector.Collector(cfg, con), con
+
+    def test_accumulates_same_exe(self):
+        c, con = self._collector()
+        c.un = {"exe": "foo.exe", "path": "C:\\x\\foo.exe", "seconds": 5.0}
+        c.flush_unmatched()
+        c.un = {"exe": "foo.exe", "path": "C:\\x\\foo.exe", "seconds": 6.0}
+        c.flush_unmatched()
+        row = con.execute("SELECT exe, seconds FROM unmatched").fetchone()
+        self.assertEqual(row[0], "foo.exe")
+        self.assertAlmostEqual(row[1], 11.0, places=1)
+
+    def test_short_session_dropped(self):
+        c, con = self._collector()
+        c.un = {"exe": "blip.exe", "path": "C:\\x\\blip.exe", "seconds": 1.0}
+        c.flush_unmatched()
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM unmatched").fetchone()[0], 0)
+
+    def test_does_not_touch_events(self):
+        c, con = self._collector()
+        c.un = {"exe": "foo.exe", "path": "C:\\x\\foo.exe", "seconds": 30.0}
+        c.flush_unmatched()
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

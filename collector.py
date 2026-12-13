@@ -163,12 +163,8 @@ def load_config():
         return json.load(f)
 
 
-def open_db():
-    os.makedirs(DATA_DIR, exist_ok=True)
-    con = sqlite3.connect(DB_PATH, timeout=15)
-    con.execute("PRAGMA auto_vacuum=INCREMENTAL")
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA synchronous=NORMAL")
+def ensure_schema(con):
+    """建表：events（正式统计）+ unmatched（未白名单诊断）。"""
     con.execute("""CREATE TABLE IF NOT EXISTS events(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         ts_start TEXT NOT NULL, ts_end TEXT NOT NULL,
@@ -176,6 +172,20 @@ def open_db():
         seconds REAL NOT NULL DEFAULT 0)""")
     con.execute("CREATE INDEX IF NOT EXISTS idx_events_end ON events(ts_end)")
     con.execute("CREATE INDEX IF NOT EXISTS idx_events_start ON events(ts_start)")
+    con.execute("""CREATE TABLE IF NOT EXISTS unmatched(
+        exe TEXT PRIMARY KEY,
+        path TEXT,
+        seconds REAL NOT NULL DEFAULT 0,
+        last_seen TEXT)""")
+
+
+def open_db():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    con = sqlite3.connect(DB_PATH, timeout=15)
+    con.execute("PRAGMA auto_vacuum=INCREMENTAL")
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("PRAGMA synchronous=NORMAL")
+    ensure_schema(con)
     con.execute("DELETE FROM events WHERE seconds IS NULL OR seconds <= 0.5")
     con.commit()
     merge.ensure_schema(con)
@@ -195,6 +205,8 @@ class Collector:
         self.exclude_paths = [x.lower() for x in cfg.get("exclude_paths", [])]
         self.apps = [a for a in cfg.get("apps", []) if a.get("enabled", True)]
         self.cur = None          # dict(app, exe, title, id, seconds)
+        self.un = None           # 未白名单前台程序的临时累计 {exe, path, seconds}
+        self.un_checkpoint = time.time()
         self.last_checkpoint = time.time()
         self.last_merge_check = 0
         self._last_tick = time.monotonic()
@@ -242,6 +254,35 @@ class Collector:
                 self.flush()
         self.cur = None
 
+    # ---------- 未白名单诊断 ----------
+    def flush_unmatched(self):
+        """把未白名单的前台累计写进 unmatched 表（只做诊断，不计入正式统计）。"""
+        un = self.un
+        self.un = None
+        self.un_checkpoint = time.time()
+        if not un or un["seconds"] < 2:
+            return
+        try:
+            self.db.execute(
+                "INSERT INTO unmatched(exe, path, seconds, last_seen) VALUES(?,?,?,?) "
+                "ON CONFLICT(exe) DO UPDATE SET "
+                "seconds = seconds + excluded.seconds, path = excluded.path, "
+                "last_seen = excluded.last_seen",
+                (un["exe"], un["path"], round(un["seconds"], 1), now_str()))
+            self.db.commit()
+        except Exception:
+            pass
+
+    def _prune_unmatched(self):
+        """诊断表只留最近 30 天的记录，避免无限增长。"""
+        try:
+            cutoff = (datetime.datetime.now() - datetime.timedelta(days=30)).strftime(
+                "%Y-%m-%d %H:%M:%S")
+            self.db.execute("DELETE FROM unmatched WHERE last_seen < ?", (cutoff,))
+            self.db.commit()
+        except Exception:
+            pass
+
     # ---------- 采样 ----------
     def tick(self):
         # 用真实时间差计时（采样卡顿/系统繁忙时不会累积偏差），单次最多补 3 个周期
@@ -252,14 +293,17 @@ class Collector:
         hwnd = user32.GetForegroundWindow()
         if not hwnd or is_locked():
             self.end()
+            self.flush_unmatched()
             return
         if idle_seconds() > self.idle_limit and not (self.fs_exempt and is_fullscreen(hwnd)):
             self.end()
+            self.flush_unmatched()
             return
 
         pid = get_pid(hwnd)
         if not pid:
             self.end()
+            self.flush_unmatched()
             return
 
         path = self.path_cache.get(pid)
@@ -267,6 +311,7 @@ class Collector:
             path = get_exe_path(pid)
             if not path:
                 self.end()
+                self.flush_unmatched()
                 return
             if os.path.basename(path).lower() == AF_HOST:
                 real = resolve_uwp_pid(hwnd)
@@ -276,9 +321,20 @@ class Collector:
 
         app = self.match_app(path)
         if not app:
+            # 不在白名单：累计到诊断表，方便在设置里发现「漏掉的程序」
             self.end()
+            base = os.path.basename(path).lower()
+            if base:
+                if self.un and self.un["exe"] == base:
+                    self.un["seconds"] += dt
+                else:
+                    self.flush_unmatched()
+                    self.un = {"exe": base, "path": path, "seconds": dt}
+                if time.time() - self.un_checkpoint >= self.checkpoint:
+                    self.flush_unmatched()
             return
 
+        self.flush_unmatched()
         title = get_title(hwnd) if self.record_title else ""
 
         if not self.cur:
@@ -309,19 +365,21 @@ class Collector:
             if len(self.path_cache) > 500:
                 self.path_cache.clear()
 
-        # 每小时检查一次合并
+        # 每小时检查一次合并，顺手清理过期的诊断记录
         if time.time() - self.last_merge_check > 3600:
             self.last_merge_check = time.time()
             try:
                 merge.maybe_compress(self.cfg)
             except Exception:
                 pass
+            self._prune_unmatched()
 
     def run(self):
         try:
             merge.maybe_compress(self.cfg, verbose=False)
         except Exception:
             pass
+        self._prune_unmatched()
         while self.running:
             try:
                 self.tick()

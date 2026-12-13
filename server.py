@@ -108,6 +108,11 @@ def ensure(con):
         PRIMARY KEY(date, app, hour, title))""")
     con.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)")
     con.execute("CREATE INDEX IF NOT EXISTS idx_events_start ON events(ts_start)")
+    con.execute("""CREATE TABLE IF NOT EXISTS unmatched(
+        exe TEXT PRIMARY KEY,
+        path TEXT,
+        seconds REAL NOT NULL DEFAULT 0,
+        last_seen TEXT)""")
     con.commit()
 
 
@@ -1342,7 +1347,7 @@ function renderSettings(){
     '<button class="btn ghost" id="cancel">取消</button><button class="btn" id="save">保存</button></div>';
 
   document.getElementById("cancel").onclick=closeSettings;
-  document.getElementById("openWl").onclick=()=>{WL_TAB="preset";SCAN=null;ALLP=null;loadWhitelist(false);};
+  document.getElementById("openWl").onclick=()=>{WL_TAB="preset";SCAN=null;ALLP=null;UNMATCHED=null;loadWhitelist(false);};
   const _oc=document.getElementById("openComp");
   if(_oc)_oc.onclick=openCompInfo;
   document.getElementById("save").onclick=saveSettings;
@@ -1353,7 +1358,7 @@ function renderSettings(){
     if(r.ok){closeSettings();setTimeout(()=>location.reload(),200);}else alert("操作失败");
   };
 }
-let SCAN=null, ALLP=null, WL_TAB="preset";
+let SCAN=null, ALLP=null, UNMATCHED=null, WL_TAB="preset";
 async function ensureScan(force){
   if(!SCAN||force){
     try{ SCAN=await (await fetch("/api/scan"+(force?"?force=1":""))).json(); }
@@ -1364,6 +1369,24 @@ async function ensureAll(force){
   if(!ALLP||force){
     try{ ALLP=await (await fetch("/api/all"+(force?"?force=1":""))).json(); }
     catch(e){ ALLP={programs:[],count:0,scanned_at:"扫描失败"}; }
+  }
+}
+async function ensureUnmatched(force){
+  if(!UNMATCHED||force){
+    try{ UNMATCHED=await (await fetch("/api/unmatched"+(force?"?t="+Date.now():""))).json(); }
+    catch(e){ UNMATCHED={items:[],count:0}; }
+  }
+}
+function addToWhitelistFromUnmatched(it){
+  const key=String(it.exe||it.path||"").toLowerCase();
+  const name=String(it.exe||"").replace(/\.exe$/i,"") || "自定义程序";
+  let cus=wlDraft.apps.find(a=>a.name===name);
+  if(cus){
+    cus.enabled=true;
+    cus.match=cus.match||[];
+    if(key&&!cus.match.includes(key)) cus.match.push(key);
+  } else {
+    wlDraft.apps.push({name:name, cat:"自定义", enabled:true, detail:false, match:[key]});
   }
 }
 async function loadWhitelist(force){
@@ -1413,6 +1436,9 @@ function renderWhitelist(){
     '<div class="wltabs">'+
     '<div class="wltab'+(WL_TAB==="preset"?" on":"")+'" data-t="preset">预设</div>'+
     '<div class="wltab'+(WL_TAB==="all"?" on":"")+'" data-t="all">全部</div>'+
+    '<div class="wltab'+(WL_TAB==="unmatched"?" on":"")+'" data-t="unmatched">未统计'+
+      ((UNMATCHED&&UNMATCHED.items&&UNMATCHED.items.length)?' <b style="color:#F6BD16">'+UNMATCHED.items.length+'</b>':'')+
+    '</div>'+
     '</div>';
   if(WL_TAB==="preset"){
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'+
@@ -1431,7 +1457,7 @@ function renderWhitelist(){
          shown.map(a=>'<label><input type="checkbox" data-name="'+esc(a.name)+'" '+(a.enabled!==false?"checked":"")+'>'+esc(a.name)+'</label>').join("")+
          '</div></div>';
     });
-  } else {
+  } else if(WL_TAB==="all"){
     const letters=[...new Set(all.map(p=>p.letter))];
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px">'+
        '<div class="hint">本机探查到 <b style="color:#C9A5FF">'+(ALLP?ALLP.count:0)+'</b> 个程序 · '+
@@ -1447,10 +1473,37 @@ function renderWhitelist(){
          (p.in_catalog?'<span style="font-size:9px;color:#7FE6D6">预设</span>':'')+'</label>';
     });
     h+='</div><div class="wl-idx">'+letters.map(L=>'<span data-jump="'+esc(L)+'">'+esc(L)+'</span>').join("")+'</div></div>';
+  } else {
+    const list=(UNMATCHED&&UNMATCHED.items)||[];
+    h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">'+
+       '<div class="hint">有前台使用、但<b>没进白名单</b>的程序 · 点「加入」开始统计，加完记得点底部保存</div>'+
+       '<div style="display:flex;gap:8px">'+
+       '<button class="btn ghost" id="wlUnRefresh" style="padding:4px 10px;font-size:11.5px">刷新</button>'+
+       '<button class="btn ghost" id="wlUnClear" style="padding:4px 10px;font-size:11.5px">清空</button></div></div>';
+    if(!UNMATCHED){
+      h+='<div class="hint">加载中…</div>';
+    } else if(!list.length){
+      h+='<div class="hint">暂时没有漏记的程序。以后哪个软件在用却没被统计，就会出现在这里。</div>'+
+         '<div class="hint" style="margin-top:6px;opacity:.7">判断依据：前台窗口对应的 exe 不在白名单 match 里，累计 2 秒以上才记。</div>';
+    } else {
+      h+='<div style="display:flex;flex-direction:column;gap:5px">'+list.map(x=>
+        '<div style="display:flex;align-items:center;gap:10px;padding:6px 9px;border-radius:8px;background:rgba(120,180,255,.05)">'+
+          '<div style="flex:1;min-width:0">'+
+            '<div style="font-size:12.5px;color:#DCEBFF">'+esc(x.exe)+'</div>'+
+            '<div style="font-size:10.5px;color:#6C8098;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(x.path||"")+'">'+esc(x.path||"")+'</div>'+
+          '</div>'+
+          '<div style="font-size:11.5px;color:#9FB3C8;white-space:nowrap">'+fmt(x.seconds)+'</div>'+
+          '<button class="btn ghost" data-addun="'+esc(x.exe)+'" style="padding:3px 10px;font-size:11px">加入</button>'+
+        '</div>').join("")+'</div>';
+    }
   }
   body.innerHTML=h;
   document.getElementById("wlBack").onclick=renderSettings;
-  body.querySelectorAll("[data-t]").forEach(t=>t.onclick=()=>{WL_TAB=t.dataset.t;renderWhitelist();});
+  body.querySelectorAll("[data-t]").forEach(t=>t.onclick=async()=>{
+    WL_TAB=t.dataset.t;
+    if(WL_TAB==="unmatched"&&!UNMATCHED){ await ensureUnmatched(false); }
+    renderWhitelist();
+  });
   if(WL_TAB==="preset"){
     document.getElementById("wlRescan").onclick=async()=>{SCAN=null;ALLP=null;loadWhitelist(true);};
     document.getElementById("wlPickInstalled").onclick=()=>{
@@ -1470,7 +1523,7 @@ function renderWhitelist(){
         if(a)a.enabled=cb.checked;
       };
     });
-  } else {
+  } else if(WL_TAB==="all"){
     document.getElementById("wlAllRescan").onclick=async()=>{ALLP=null;await ensureAll(true);renderWhitelist();};
     body.querySelectorAll("[data-prog]").forEach(cb=>{
       cb.onchange=()=>{
@@ -1480,6 +1533,23 @@ function renderWhitelist(){
     });
     body.querySelectorAll("[data-jump]").forEach(el=>{
       el.onclick=()=>{ const t=document.getElementById("sec-"+el.dataset.jump); if(t) t.scrollIntoView({block:"start"}); };
+    });
+  } else {
+    const rf=document.getElementById("wlUnRefresh");
+    if(rf) rf.onclick=async()=>{UNMATCHED=null;await ensureUnmatched(true);renderWhitelist();};
+    const cl=document.getElementById("wlUnClear");
+    if(cl) cl.onclick=async()=>{
+      if(!confirm("清空「未统计」诊断记录？（不影响正式统计数据）"))return;
+      await fetch("/api/unmatched",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+      UNMATCHED=null;await ensureUnmatched(true);renderWhitelist();
+    };
+    body.querySelectorAll("[data-addun]").forEach(b=>{
+      b.onclick=()=>{
+        const exe=b.dataset.addun;
+        const it=((UNMATCHED&&UNMATCHED.items)||[]).find(x=>x&&x.exe===exe)||{exe:exe,path:exe};
+        addToWhitelistFromUnmatched(it);
+        b.textContent="已加入 ✓"; b.disabled=true;
+      };
     });
   }
 }
@@ -1615,6 +1685,20 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(scan_installed(cfg, force), ensure_ascii=False),
                        "application/json")
             return
+        if self.path.startswith("/api/unmatched"):
+            con = db()
+            try:
+                ensure(con)
+                rows = con.execute(
+                    "SELECT exe, path, seconds, last_seen FROM unmatched "
+                    "ORDER BY seconds DESC LIMIT 20").fetchall()
+            finally:
+                con.close()
+            items = [{"exe": r[0], "path": r[1] or "", "seconds": round(r[2] or 0),
+                      "last_seen": r[3] or ""} for r in rows]
+            self._send(200, json.dumps({"items": items, "count": len(items)},
+                                       ensure_ascii=False), "application/json")
+            return
         if self.path == "/favicon.ico":
             self._send(204, b"", "image/x-icon")
             return
@@ -1676,6 +1760,17 @@ class Handler(BaseHTTPRequestHandler):
             save_cfg(cfg)
             restart_collector()
             self._send(200, json.dumps({"ok": True}), "application/json")
+            return
+
+        if self.path == "/api/unmatched":
+            con = db()
+            try:
+                ensure(con)
+                n = con.execute("DELETE FROM unmatched").rowcount
+                con.commit()
+            finally:
+                con.close()
+            self._send(200, json.dumps({"ok": True, "cleared": n}), "application/json")
             return
 
         if self.path == "/api/demo":
