@@ -790,16 +790,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _origin_ok(self):
-        """拒绝跨站写请求：只接受本机页面或非浏览器客户端（无 Origin）。"""
+        """拒绝跨站写请求：Origin 主机须与本页 Host 同源，或是本机回环；无 Origin 视为本机客户端。"""
         allowed = {"127.0.0.1", "localhost", "::1"}
+        host_hdr = (self.headers.get("Host") or "").strip().lower()
+        if host_hdr.startswith("["):
+            host_only = host_hdr.split("]")[0] + "]"
+        else:
+            host_only = host_hdr.split(":")[0]
         for hdr in ("Origin", "Referer"):
             val = (self.headers.get(hdr) or "").strip()
             if val:
                 try:
-                    host = urlparse(val).hostname or ""
+                    host = (urlparse(val).hostname or "").lower()
                 except Exception:
                     return False
-                return host in allowed
+                return host in allowed or (bool(host_only) and host == host_only)
         return True
 
     def do_GET(self):
@@ -1028,11 +1033,26 @@ def _idle_watchdog():
             os._exit(0)
 
 
+def _port_in_use(port):
+    """Windows 上 SO_REUSEADDR 允许重复绑定，main() 需先探测端口是否已有服务。"""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(0.4)
+    try:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+    finally:
+        s.close()
+
+
 def main():
     global _last_request, _httpd
     cfg = load_cfg()
     port = int(cfg.get("port", 12138))
     url = "http://%s:%d/" % (cfg.get("host_alias", "127.0.0.1"), port)
+    if _port_in_use(port):
+        # 已有实例在跑：直接打开浏览器，不再起第二个服务
+        webbrowser.open(url)
+        return 0
     try:
         httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     except OSError:

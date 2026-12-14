@@ -291,6 +291,39 @@ class TestGroupTotals(unittest.TestCase):
         self.assertEqual(server.group_items({}, {}), [])
 
 
+class TestOriginCheck(unittest.TestCase):
+    """写请求来源校验：本机回环或与 Host 同源都放行，跨站拒绝。"""
+
+    def _handler(self, origin, host, referer=None):
+        import email.message
+        h = object.__new__(server.Handler)
+        m = email.message.Message()
+        if host:
+            m["Host"] = host
+        if origin:
+            m["Origin"] = origin
+        if referer:
+            m["Referer"] = referer
+        h.headers = m
+        return h
+
+    def test_custom_host_alias_allowed(self):
+        h = self._handler("http://screentime.cloudbreak:12138", "screentime.cloudbreak:12138")
+        self.assertTrue(h._origin_ok())
+
+    def test_loopback_allowed(self):
+        h = self._handler("http://127.0.0.1:12138", "127.0.0.1:12138")
+        self.assertTrue(h._origin_ok())
+
+    def test_cross_site_blocked(self):
+        h = self._handler("http://evil.example.com", "screentime.cloudbreak:12138")
+        self.assertFalse(h._origin_ok())
+
+    def test_no_origin_allowed(self):
+        h = self._handler(None, "screentime.cloudbreak:12138")
+        self.assertTrue(h._origin_ok())
+
+
 class TestWebAssets(unittest.TestCase):
     """前端拆成 web/ 后，load_page() 应能把三个文件拼回完整页面。"""
 
