@@ -326,6 +326,7 @@ let _lastFocus=null;
 function openSettings(){
   _lastFocus=document.activeElement;
   wlDraft=JSON.parse(JSON.stringify(CFG));
+  AUTO_GROUPS=new Set();
   document.getElementById("mask").classList.add("on");
   renderSettings();
 }
@@ -379,7 +380,7 @@ function renderSettings(){
     if(r.ok){closeSettings();setTimeout(()=>location.reload(),200);}else alert("操作失败");
   };
 }
-let SCAN=null, ALLP=null, UNMATCHED=null, RENAMES={}, WL_TAB="added";
+let SCAN=null, ALLP=null, UNMATCHED=null, RENAMES={}, WL_TAB="added", AUTO_GROUPS=new Set();
 async function ensureScan(force){
   if(!SCAN||force){
     try{ SCAN=await (await fetch("/api/scan"+(force?"?force=1":""))).json(); }
@@ -483,8 +484,10 @@ function setAppEnabled(name,on){
 function ensureGroups(){
   if(!Array.isArray(wlDraft.groups)) wlDraft.groups=[];
   const cats=[...new Set((wlDraft.apps||[]).map(a=>a.cat||"").filter(Boolean))];
-  cats.forEach(c=>{ if(!wlDraft.groups.includes(c)) wlDraft.groups.push(c); });
+  cats.forEach(c=>{ if(!wlDraft.groups.includes(c)){ wlDraft.groups.push(c); AUTO_GROUPS.add(c); } });
   wlDraft.groups=wlDraft.groups.filter(g=>typeof g==="string"&&g.trim());
+  // 自动补出来的空分组（例如新加的自定义软件被拖走后留下的「自定义」）不保存
+  wlDraft.groups=wlDraft.groups.filter(g=>!AUTO_GROUPS.has(g)||(wlDraft.apps||[]).some(a=>(a.cat||"")===g));
 }
 function addGroup(){
   const n=prompt("新建分组名称（例如：工作、娱乐、学习）","");
@@ -598,7 +601,7 @@ function renderWhitelist(){
         '<input type="checkbox" checked data-en="'+esc(a.name)+'">'+esc(a.name)+
         (a.detail?' <span style="font-size:9px;color:#7FE6D6">明细</span>':'')+'</label>';
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">'+
-       '<div class="hint">已加入 <b style="color:#C9A5FF">'+added.length+'</b> 个 · <b>拖动</b>可换分组 · <b>右键</b>重命名 / 移除</div>'+
+       '<div class="hint">已加入 <b style="color:#C9A5FF">'+added.length+'</b> 个 · <b>拖动</b>可换分组 · <b>右键</b>重命名 / 移除 · 改完点底部<b>保存</b></div>'+
        '<button class="btn ghost" id="wlNewGroup" style="padding:4px 10px;font-size:11.5px">＋ 新建分组</button></div>';
     if(!added.length){
       h+='<div class="hint">还没有加入任何软件。去「预设」或「全部」里勾选，或在「未统计」里一键加入。</div>';
@@ -679,8 +682,11 @@ function renderWhitelist(){
         '</div>').join("")+'</div>';
     }
   }
+  h+='<div class="wl-foot"><button class="btn ghost" id="wlCancel">取消</button><button class="btn" id="wlSave">保存</button></div>';
   body.innerHTML=h;
   document.getElementById("wlBack").onclick=renderSettings;
+  document.getElementById("wlSave").onclick=saveSettings;
+  document.getElementById("wlCancel").onclick=closeSettings;
   body.querySelectorAll("[data-t]").forEach(t=>t.onclick=async()=>{
     WL_TAB=t.dataset.t;
     if(WL_TAB==="unmatched"&&!UNMATCHED){ await ensureUnmatched(false); }
@@ -787,16 +793,18 @@ function renderWhitelist(){
   }
 }
 async function saveSettings(){
-  const s=DATA.settings;
-  CFG.poll_seconds=+document.getElementById("setPoll").value;
-  CFG.idle_seconds=+document.getElementById("setIdle").value;
-  CFG.checkpoint_seconds=+document.getElementById("setCp").value;
-  CFG.record_title=document.getElementById("setTitle").value==="1";
-  CFG.compression=document.getElementById("setComp").value;
-  CFG.detail_retain_days=+document.getElementById("setRetain").value;
+  // 设置页调用时读表单；白名单页调用时表单不在 DOM 里，保留 CFG 原值
+  const v=id=>{const el=document.getElementById(id); return el?el.value:null;};
+  const vPoll=v("setPoll"), vIdle=v("setIdle"), vCp=v("setCp"), vTitle=v("setTitle");
+  const vComp=v("setComp"), vRetain=v("setRetain"), vFs=v("setFs");
+  if(vPoll!==null) CFG.poll_seconds=+vPoll;
+  if(vIdle!==null) CFG.idle_seconds=+vIdle;
+  if(vCp!==null) CFG.checkpoint_seconds=+vCp;
+  if(vTitle!==null) CFG.record_title=vTitle==="1";
+  if(vComp!==null) CFG.compression=vComp;
+  if(vRetain!==null) CFG.detail_retain_days=+vRetain;
+  if(vFs!==null) CFG.fullscreen_exempt=vFs==="1";
   CFG.timeline_mode=mode;
-  const _fs=document.getElementById("setFs");
-  if(_fs) CFG.fullscreen_exempt = _fs.value==="1";
   CFG.apps=wlDraft.apps;
   CFG.groups=wlDraft.groups||[];
   const payload=Object.assign({}, CFG, {

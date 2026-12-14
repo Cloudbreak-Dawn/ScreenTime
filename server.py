@@ -916,6 +916,15 @@ class Handler(BaseHTTPRequestHandler):
                     log("rename failed: %r" % (exc,))
                 finally:
                     con.close()
+            # 刚加入白名单的程序，从「未统计」里删掉
+            try:
+                con = db()
+                ensure(con)
+                prune_unmatched(con, cfg)
+            except Exception as exc:
+                log("prune unmatched failed: %r" % (exc,))
+            finally:
+                con.close()
             restart_collector()
             self._send(200, json.dumps({"ok": True}), "application/json")
             return
@@ -987,6 +996,18 @@ def apply_rename(con, old, new):
         con.execute("DELETE FROM agg WHERE app=?", (old,))
     con.commit()
     return n
+
+
+def prune_unmatched(con, cfg):
+    """已启用白名单规则命中的程序，从「未统计」里清掉旧诊断记录。"""
+    apps = [a for a in cfg.get("apps", []) if a.get("enabled", True)]
+    gone = 0
+    for exe, path in con.execute("SELECT exe, path FROM unmatched").fetchall():
+        low = ((path or "") + " " + (exe or "")).lower()
+        if any(m and m.lower() in low for a in apps for m in (a.get("match") or [])):
+            gone += con.execute("DELETE FROM unmatched WHERE exe=?", (exe,)).rowcount
+    con.commit()
+    return gone
 
 
 def clear_data(con, scope):

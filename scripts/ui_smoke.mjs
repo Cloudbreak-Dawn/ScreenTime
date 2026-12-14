@@ -100,6 +100,12 @@ await page.waitForSelector(".wltab");
 const wlTabs = await page.evaluate(() => [...document.querySelectorAll(".wltab")].map((t) => t.dataset.t));
 check("whitelist 4 tabs", wlTabs.join(",") === "added,preset,all,unmatched", wlTabs);
 
+const wlSave = await page.evaluate(() => ({
+  save: !!document.getElementById("wlSave"),
+  cancel: !!document.getElementById("wlCancel")
+}));
+check("whitelist save/cancel present", wlSave.save && wlSave.cancel, wlSave);
+
 await page.click('.wltab[data-t="unmatched"]');
 await page.waitForFunction(() => /未统计/.test(document.querySelector("#settingsBody")?.innerText || "") ||
   document.querySelector("#settingsBody")?.innerText.includes("漏记") ||

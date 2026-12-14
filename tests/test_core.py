@@ -169,6 +169,32 @@ class TestUnmatchedDiagnostic(unittest.TestCase):
         self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
 
 
+class TestPruneUnmatched(unittest.TestCase):
+    """保存配置后，已加入白名单的程序应从「未统计」消失。"""
+
+    def test_prune_matches_enabled_rules(self):
+        con = sqlite3.connect(":memory:")
+        server.ensure(con)
+        con.executemany(
+            "INSERT INTO unmatched(exe,path,seconds,last_seen) VALUES(?,?,?,?)",
+            [("ego.exe", "C:\\Program Files\\Citro Labs\\ego lite\\Application\\ego.exe", 354.0, "2026-01-01 00:00:00"),
+             ("other.exe", "C:\\x\\other.exe", 10.0, "2026-01-01 00:00:00")])
+        con.commit()
+        cfg = {"apps": [
+            {"name": "ego", "enabled": True, "match": ["ego.exe"]},
+            {"name": "disabled-app", "enabled": False, "match": ["other.exe"]},
+        ]}
+        gone = server.prune_unmatched(con, cfg)
+        self.assertEqual(gone, 1)
+        left = [r[0] for r in con.execute("SELECT exe FROM unmatched")]
+        self.assertEqual(left, ["other.exe"])
+
+    def test_prune_empty_table(self):
+        con = sqlite3.connect(":memory:")
+        server.ensure(con)
+        self.assertEqual(server.prune_unmatched(con, {"apps": []}), 0)
+
+
 class TestUnmatchedTick(unittest.TestCase):
     """模拟前台窗口，验证 tick() 能把「不在白名单」的程序累计并落表。"""
 

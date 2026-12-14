@@ -210,6 +210,8 @@ select:focus-visible,input:focus-visible{outline:2px solid #8FABFF;outline-offse
   padding:6px 10px;margin-top:6px;font-family:Consolas,monospace;white-space:pre-wrap}
 .sec.foot{position:sticky;bottom:-26px;display:flex;justify-content:flex-end;gap:10px;
   padding:14px 0 8px;background:linear-gradient(180deg,rgba(10,17,25,0),rgba(10,17,25,.96) 40%)}
+.wl-foot{position:sticky;bottom:-26px;display:flex;justify-content:flex-end;gap:10px;
+  padding:14px 0 8px;background:linear-gradient(180deg,rgba(10,17,25,0),rgba(10,17,25,.96) 40%);z-index:2}
 :focus-visible{outline:2px solid #8FABFF;outline-offset:2px}
 .skip{position:absolute;left:-9999px;top:8px;padding:8px 14px;background:#16232f;color:#E8EFF7;z-index:9999;border-radius:8px;font-size:12.5px;text-decoration:none}
 .skip:focus{left:12px}
