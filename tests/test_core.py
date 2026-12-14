@@ -265,5 +265,17 @@ class TestGroupTotals(unittest.TestCase):
         self.assertEqual(server.group_items({}, {}), [])
 
 
+class TestWebAssets(unittest.TestCase):
+    """前端拆成 web/ 后，load_page() 应能把三个文件拼回完整页面。"""
+
+    def test_load_page_assembles_web_files(self):
+        html = server.load_page()
+        self.assertIn("<!DOCTYPE html>", html)
+        self.assertIn('id="tabs"', html)
+        self.assertNotIn("__STYLE__", html)
+        self.assertNotIn("__SCRIPT__", html)
+        self.assertGreater(len(html), 10000)
+
+
 if __name__ == "__main__":
     unittest.main()

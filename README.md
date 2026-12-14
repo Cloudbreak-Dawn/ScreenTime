@@ -81,13 +81,18 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Action uninstall  # 卸载
 ```
 ScreenTime/
 ├─ collector.py          采集器（pythonw 常驻）
-├─ server.py             看板服务 + 设置接口（含内联前端）
+├─ server.py             看板服务 + 设置接口（读取 web/ 静态文件）
+├─ web/
+│  ├─ index.html         页面模板（零构建，由 server.py 拼装）
+│  ├─ style.css          样式
+│  └─ app.js             看板前端逻辑
 ├─ merge.py              压缩 / 清理
 ├─ demo_data.py          示例数据（虚构，与真实数据隔离）
 ├─ config.example.json   配置模板（首次运行复制成 config.json）
 ├─ install.ps1           安装 / 卸载 / 状态
 ├─ 打开看板.vbs           静默启动器（ASCII，无黑框）
 ├─ ScreenTime.ico        图标
+├─ scripts/ui_smoke.mjs  开发用 UI 冒烟脚本（ego-browser，可选）
 ├─ data/usage.db         数据库（.gitignore，不提交）
 └─ tests/                单元测试
 ```
