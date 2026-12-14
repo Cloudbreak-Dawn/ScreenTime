@@ -322,11 +322,6 @@ function render(){
 }
 
 /* ---------------- 设置 ---------------- */
-function groupsFromCfg(cfg){
-  const g={};
-  (cfg.apps||[]).forEach(a=>{const c=a.cat||"其他";g[c]=g[c]||[];g[c].push(a);});
-  return g;
-}
 let _lastFocus=null;
 function openSettings(){
   _lastFocus=document.activeElement;

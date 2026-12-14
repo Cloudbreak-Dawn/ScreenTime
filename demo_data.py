@@ -9,7 +9,6 @@
   · 压缩器不会压缩/删除示例数据
 """
 import datetime
-import sqlite3
 
 MARK = "__sample__"
 

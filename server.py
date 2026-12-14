@@ -358,7 +358,7 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
     hist_start = today - datetime.timedelta(days=900)
     h_apps, h_titles, h_days, _ = load_range(con, hist_start, today)
 
-    def series_between(s, e, unit):
+    def series_between(s, e):
         total = 0
         for k, v in h_days.items():
             d = datetime.date.fromisoformat(k)
@@ -373,9 +373,9 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
         d = ws + datetime.timedelta(days=i)
         week_labels.append(d.strftime("%m-%d"))
         week_dates.append(d.isoformat() if d <= today else None)
-        week_series.append(round(series_between(d, d, "d")))
+        week_series.append(round(series_between(d, d)))
     pw = ws - datetime.timedelta(days=7)
-    prev_week = round(series_between(pw, pw + datetime.timedelta(days=6), "d"))
+    prev_week = round(series_between(pw, pw + datetime.timedelta(days=6)))
     w_apps, w_titles, _, _ = load_range(con, ws, today)
     w_items, w_total = app_items(w_apps, w_titles, cfg_map, 8)
 
@@ -384,7 +384,7 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
     import calendar
     nd = calendar.monthrange(today.year, today.month)[1]
     month_series = [[d, round(series_between(datetime.date(today.year, today.month, d),
-                                             datetime.date(today.year, today.month, d), "d"))]
+                                             datetime.date(today.year, today.month, d)))]
                     for d in range(1, nd + 1)]
     m_apps, m_titles, _, _ = load_range(con, ms, today)
     m_items, m_total = app_items(m_apps, m_titles, cfg_map, 8)
@@ -395,7 +395,7 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
     for m in range(1, 13):
         s = datetime.date(today.year, m, 1)
         e = datetime.date(today.year, m, calendar.monthrange(today.year, m)[1])
-        y_series.append([m, round(series_between(s, e, "m"))])
+        y_series.append([m, round(series_between(s, e))])
     y_apps, y_titles, _, _ = load_range(con, y_start, today)
     y_items, y_total = app_items(y_apps, y_titles, cfg_map, 12)
 
@@ -436,7 +436,7 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
             f_apps, f_titles, _, _ = load_range(con, m_start, m_end)
             f_items, f_total = app_items(f_apps, f_titles, cfg_map, 8)
             f_series = [[d, round(series_between(datetime.date(my, mm, d),
-                                                 datetime.date(my, mm, d), "d"))]
+                                                 datetime.date(my, mm, d)))]
                         for d in range(1, last_day + 1)]
             month_entry = {"label": "%04d-%02d" % (my, mm), "total": round(f_total),
                            "apps": f_items, "series": f_series}
