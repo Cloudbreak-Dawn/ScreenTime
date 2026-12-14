@@ -762,13 +762,14 @@ def restart_collector():
 PAGE = r"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#070B10">
 <title>使用看板</title>
 <style>
 :root{
   color-scheme:dark;
   --bg:#070B10; --surface:#0F1922; --surface2:#0B121A;
   --line:rgba(120,180,255,.14); --line-strong:rgba(120,180,255,.28);
-  --text:#E8EFF7; --dim:#8FA3B8; --dim2:#5F7488;
+  --text:#E8EFF7; --dim:#8FA3B8; --dim2:#6E8397;
   --accent:#6E8BFF; --accent2:#A66BFF; --warn:#F6BD16;
   --shadow:0 18px 50px -22px rgba(0,0,0,.9);
 }
@@ -804,7 +805,8 @@ h1{
 .icon-btn{
   width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
   background:linear-gradient(160deg,#101C27,#0A1119);border:1px solid var(--line);
-  color:var(--dim);cursor:pointer;transition:.22s ease;
+  color:var(--dim);cursor:pointer;transition:background-color .22s ease, border-color .22s ease, color .22s ease, transform .22s ease, box-shadow .22s ease;
+  padding:0;font:inherit;line-height:1;
 }
 .icon-btn:hover{color:#DCEBFF;border-color:var(--line-strong);transform:translateY(-1px);
   box-shadow:0 8px 22px -12px rgba(78,161,255,.65)}
@@ -816,11 +818,11 @@ h1{
 .daynav{display:flex;gap:6px;align-items:center}
 .daynav a{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;
   justify-content:center;color:#9FB3C8;text-decoration:none;font-size:15px;line-height:1;
-  background:rgba(15,25,34,.72);border:1px solid var(--line);transition:.2s ease}
+  background:rgba(15,25,34,.72);border:1px solid var(--line);transition:background-color .2s ease, border-color .2s ease, color .2s ease}
 .daynav a:hover{color:#E8F0FF;border-color:var(--line-strong);background:rgba(120,180,255,.12)}
 .daynav a.today{width:auto;padding:0 11px;font-size:12px;letter-spacing:.5px}
 .tab{padding:7px 18px;border-radius:10px;color:var(--dim);cursor:pointer;font-size:13px;
-  transition:.2s ease;user-select:none}
+  transition:background-color .2s ease, color .2s ease;user-select:none;border:0;background:transparent;font:inherit}
 .tab:hover{color:#CFE3F8}
 .tab.on{color:#04121B;font-weight:700;
   background:linear-gradient(120deg,#6E8BFF,#A66BFF);
@@ -831,7 +833,7 @@ h1{
   background:linear-gradient(160deg,#101B25 0%,#0A1119 100%);
   border:1px solid transparent;
   background-clip:padding-box;
-  transition:.25s ease;
+  transition:transform .25s ease, box-shadow .25s ease;
 }
 .card::before{
   content:"";position:absolute;inset:0;border-radius:16px;padding:1px;
@@ -856,11 +858,11 @@ h1{
   background:linear-gradient(165deg,rgba(17,28,38,.92),rgba(9,16,23,.96));
   border:1px solid var(--line);box-shadow:0 20px 44px -30px rgba(0,0,0,.95)}
 .panel h2{margin:0 0 16px;font-size:12.5px;font-weight:600;color:var(--dim);letter-spacing:.6px}
-.row{display:flex;align-items:center;gap:12px;padding:8px 8px;border-radius:10px;transition:.18s}
+.row{display:flex;align-items:center;gap:12px;padding:8px 8px;border-radius:10px;transition:background-color .18s ease, opacity .18s ease}
 .row.sel{background:linear-gradient(90deg,rgba(110,139,255,.20),rgba(199,125,255,.07))}
 .row:hover{background:rgba(120,180,255,.06)}
 .row .nm{width:138px;flex:none;font-size:13px;white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis;cursor:pointer}
+  text-overflow:ellipsis;cursor:pointer;border:0;background:transparent;padding:0;font:inherit;text-align:left}
 .row .nm:hover{color:#CFE8FF}
 .tag{font-size:10px;color:#7E93A8;border:1px solid var(--line);border-radius:6px;
   padding:0 5px;margin-left:6px}
@@ -869,17 +871,17 @@ h1{
 .val{width:84px;flex:none;text-align:right;color:var(--dim);font-size:12px;
   font-variant-numeric:tabular-nums}
 .sub-list{margin:4px 0 8px 150px;border-left:1px solid var(--line);padding-left:12px}
-.sub-item{display:flex;justify-content:space-between;color:#A9BDD0;font-size:12px;padding:3px 0}
+.sub-item{display:flex;justify-content:space-between;color:#A9BDD0;font-size:12px;padding:3px 0;width:100%;border:0;background:transparent;font:inherit;text-align:left;cursor:pointer}
 .timeline{display:flex;align-items:flex-end;gap:8px;height:210px;margin-top:4px}
 .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:0;height:100%;
-  border-radius:4px;transition:.2s}
+  border-radius:4px;transition:opacity .2s ease, filter .2s ease}
 .seg{border-radius:3px;transition:opacity .25s, filter .25s}
 .seg.dim{opacity:.07;filter:grayscale(.55) brightness(.55)}
 .seg.hl{filter:brightness(1.28) saturate(1.25);box-shadow:0 0 0 1.5px rgba(255,255,255,.38);position:relative;z-index:2}
-.cap{font-size:10.5px;color:#6C8098;margin-top:8px;line-height:1.6}
+.cap{font-size:10.5px;color:#6E829A;margin-top:8px;line-height:1.6}
 .heat{display:grid;grid-template-columns:repeat(7,42px);gap:8px;justify-content:center}
 .heat .d{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;
-  justify-content:center;font-size:13px;color:#93A7BC;cursor:pointer;transition:.18s ease}
+  justify-content:center;font-size:13px;color:#93A7BC;cursor:pointer;transition:background-color .18s ease, color .18s ease;border:0;padding:0;font:inherit;background:transparent}
 .heat .d:hover{color:#E8F0FF;background:rgba(120,180,255,.16)!important}
 .cap b{color:#9FB3C8;font-weight:600}
 .hl-lbl{font-size:9px;color:#D8E6FA;text-align:center;white-space:nowrap;margin-bottom:3px;letter-spacing:.2px}
@@ -890,7 +892,7 @@ h1{
 .mode{display:inline-flex;padding:3px;border-radius:10px;background:rgba(120,180,255,.07);
   border:1px solid var(--line)}
 .mode button{border:0;background:transparent;color:var(--dim);padding:4px 12px;border-radius:8px;
-  font-size:11.5px;cursor:pointer;transition:.2s}
+  font-size:11.5px;cursor:pointer;transition:background-color .2s ease, color .2s ease}
 .mode button.on{background:linear-gradient(120deg,#6E8BFF,#A66BFF);color:#0B0716;font-weight:700}
 .empty{color:var(--dim2);text-align:center;padding:26px 0;font-size:12.5px}
 svg{display:block;width:100%;height:auto}
@@ -920,13 +922,13 @@ footer{margin-top:26px;color:#4F6579;font-size:11px;text-align:center;letter-spa
 select,input[type=text]{background:rgba(120,180,255,.07);border:1px solid var(--line);
   color:#DCEBFA;border-radius:9px;padding:6px 10px;font-size:12.5px;min-width:120px}
 select option{background:#0F1922;color:#DCEBFA}
-select:focus,input:focus{outline:none;border-color:rgba(150,150,255,.5)}
+select:focus-visible,input:focus-visible{outline:2px solid #8FABFF;outline-offset:2px;border-color:rgba(150,150,255,.5)}
 .btn{border:0;border-radius:10px;padding:8px 16px;font-size:12.5px;cursor:pointer;
-  background:linear-gradient(120deg,#6E8BFF,#A66BFF);color:#0B0716;font-weight:700;transition:.2s}
+  background:linear-gradient(120deg,#6E8BFF,#A66BFF);color:#0B0716;font-weight:700;transition:background-color .2s ease, transform .2s ease, filter .2s ease}
 .btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
 .btn.ghost{background:rgba(120,180,255,.09);color:#BBD6F0;border:1px solid var(--line);font-weight:500}
 .btn.danger{background:linear-gradient(120deg,#FF7A5C,#F6465D);color:#fff}
-.nav{display:flex;align-items:center;gap:8px;cursor:pointer;padding:9px 2px;color:#CFE0F0}
+.nav{display:flex;align-items:center;gap:8px;cursor:pointer;padding:9px 2px;color:#CFE0F0;width:100%;background:transparent;border:0;font:inherit;text-align:left}
 .nav:hover{color:#fff}
 .nav .arr{margin-left:auto;color:var(--dim2)}
 .wl-group{margin:6px 0 10px}
@@ -942,7 +944,7 @@ select:focus,input:focus{outline:none;border-color:rgba(150,150,255,.5)}
 .wl-sec{display:flex;align-items:center;gap:10px;margin:16px 0 8px;color:#9FB8CE;font-size:11.5px;letter-spacing:1px}
 .wl-sec:before,.wl-sec:after{content:"";flex:1;height:1px;background:rgba(140,160,255,.16)}
 .wl-wrap{display:flex;gap:12px;align-items:flex-start}
-.wl-idx{position:sticky;top:6px;display:flex;flex-direction:column;font-size:10px;color:#6C8098;flex:none;padding-top:6px}
+.wl-idx{position:sticky;top:6px;display:flex;flex-direction:column;font-size:10px;color:#6E829A;flex:none;padding-top:6px}
 .wl-idx span{cursor:pointer;line-height:1.45;padding:0 4px;border-radius:4px}
 .wl-idx span:hover{color:#fff;background:rgba(140,160,255,.18)}
 .wl-items input{accent-color:#35D6C0}
@@ -976,7 +978,14 @@ select:focus,input:focus{outline:none;border-color:rgba(150,150,255,.5)}
 .comp-na{font-size:11px;color:#7A8494;margin-top:4px}
 .sec.foot{position:sticky;bottom:-26px;display:flex;justify-content:flex-end;gap:10px;
   padding:14px 0 8px;background:linear-gradient(180deg,rgba(10,17,25,0),rgba(10,17,25,.96) 40%)}
+:focus-visible{outline:2px solid #8FABFF;outline-offset:2px}
+.skip{position:absolute;left:-9999px;top:8px;padding:8px 14px;background:#16232f;color:#E8EFF7;z-index:9999;border-radius:8px;font-size:12.5px;text-decoration:none}
+.skip:focus{left:12px}
+button,a{touch-action:manipulation}
+.sheet,.sheet2{overscroll-behavior:contain}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
 </style></head><body>
+<a class="skip" href="#cards">跳到内容</a>
 <div class="wrap">
   <header>
     <div>
@@ -985,12 +994,12 @@ select:focus,input:focus{outline:none;border-color:rgba(150,150,255,.5)}
         &nbsp;·&nbsp; __DETAIL_NOTE__</div>
     </div>
     <div class="hbtns">
-      <div class="icon-btn" id="refresh" title="刷新">⟳</div>
-      <div class="icon-btn" id="gear" title="设置">⚙</div>
+      <button type="button" class="icon-btn" id="refresh" title="刷新" aria-label="刷新">⟳</button>
+      <button type="button" class="icon-btn" id="gear" title="设置" aria-label="设置">⚙</button>
     </div>
   </header>
   <div class="tabrow" id="tabrow">
-    <div class="tabs" id="tabs"></div>
+    <div class="tabs" id="tabs" role="tablist" aria-label="时间范围"></div>
     <div class="daynav" id="dayNav"></div>
   </div>
   <div class="cards" id="cards"></div>
@@ -1014,7 +1023,7 @@ select:focus,input:focus{outline:none;border-color:rgba(150,150,255,.5)}
   <footer>ScreenTime · 只统计前台窗口 · 空闲 / 锁屏 / 后台不计 · 详细 7 天后压缩（保留标题）</footer>
 </div>
 
-<div class="mask2" id="compMask">
+<div class="mask2" id="compMask" role="dialog" aria-modal="true" aria-label="压缩方案说明">
   <div class="sheet2" id="compSheet">
     <h3>压缩方案说明</h3>
     <div class="snote">7 天前的详细记录会按下面选中的方案压缩；数字是「一年的压缩数据量」估算，实际取决于使用强度</div>
@@ -1024,7 +1033,7 @@ select:focus,input:focus{outline:none;border-color:rgba(150,150,255,.5)}
     </div>
   </div>
 </div>
-<div class="mask" id="mask">
+<div class="mask" id="mask" role="dialog" aria-modal="true" aria-label="设置">
   <div class="sheet" id="sheet">
     <h3>设置</h3>
     <div class="snote">所有改动保存后立即生效（采集器会自动重启）</div>
@@ -1048,15 +1057,30 @@ function colorOf(name){
 }
 function grad(c){return "linear-gradient(90deg,"+c+", "+c+"B3)";}
 
+function selectTab(k){
+  if(k===active)return;
+  // 在「某天/某月」视图里点「今日」，回到今天而不是继续显示那个日期
+  const qp=new URLSearchParams(location.search);
+  if(k==="today"&&(qp.get("date")||qp.get("month")||qp.get("app"))){location.href="/";return;}
+  active=k;selected=null;tabs();render();
+  const on=document.querySelector('#tabs .tab.on'); if(on)on.focus();
+}
 function tabs(){
   const t=document.getElementById("tabs");
-  t.innerHTML=TABS.map(([k,l])=>'<div class="tab'+(k===active?' on':'')+'" data-k="'+k+'">'+l+'</div>').join("");
-  t.querySelectorAll(".tab").forEach(e=>e.onclick=()=>{
-    const k=e.dataset.k;
-    // 在「某天/某月」视图里点「今日」，回到今天而不是继续显示那个日期
-    const qp=new URLSearchParams(location.search);
-    if(k==="today"&&(qp.get("date")||qp.get("month")||qp.get("app"))){location.href="/";return;}
-    active=k;selected=null;tabs();render();
+  t.innerHTML=TABS.map(([k,l])=>'<button type="button" class="tab'+(k===active?' on':'')+'" role="tab" aria-selected="'+(k===active?'true':'false')+'" data-k="'+k+'">'+l+'</button>').join("");
+  t.querySelectorAll(".tab").forEach(e=>{
+    e.onclick=()=>selectTab(e.dataset.k);
+    e.onkeydown=(ev)=>{
+      const ks=[...t.querySelectorAll(".tab")].map(x=>x.dataset.k);
+      let i=ks.indexOf(e.dataset.k);
+      if(ev.key==="ArrowRight"){i=(i+1)%ks.length;}
+      else if(ev.key==="ArrowLeft"){i=(i-1+ks.length)%ks.length;}
+      else if(ev.key==="Home"){i=0;}
+      else if(ev.key==="End"){i=ks.length-1;}
+      else return;
+      ev.preventDefault();
+      selectTab(ks[i]);
+    };
   });
   dayNav();
 }
@@ -1074,10 +1098,10 @@ function dayNav(){
   nav.style.display="flex";
   const prev=shiftDay(shown,-1), next=shiftDay(shown,1);
   const href=d=>(d===today?"/":"/?date="+d);
-  let h='<a href="'+href(prev)+'" title="前一天 '+prev+'">‹</a>';
+  let h='<a href="'+href(prev)+'" title="前一天 '+prev+'" aria-label="前一天 '+prev+'">‹</a>';
   if(shown<today){
-    h+='<a href="'+href(next)+'" title="后一天 '+next+'">›</a>';
-    h+='<a class="today" href="/" title="回到今天">今日</a>';
+    h+='<a href="'+href(next)+'" title="后一天 '+next+'" aria-label="后一天 '+next+'">›</a>';
+    h+='<a class="today" href="/" title="回到今天" aria-label="回到今天">今日</a>';
   }
   nav.innerHTML=h;
 }
@@ -1108,13 +1132,13 @@ function appList(apps){
     const sel=selected===a.name?" sel":"";
     const dimRow=(selected&&selected!==a.name)?' style="opacity:.45"':'';
     let h='<div class="row'+sel+'"'+dimRow+' data-app="'+esc(a.name)+'">'+
-      '<span class="nm">'+esc(a.name)+'<span class="tag">'+esc(a.cat||"应用")+'</span></span>'+
+      '<button type="button" class="nm" aria-expanded="'+(selected===a.name?'true':'false')+'">'+esc(a.name)+'<span class="tag">'+esc(a.cat||"应用")+'</span></button>'+
       '<span class="track"><span class="fill" style="width:'+pct+'%;background:'+c+'"></span></span>'+
       '<span class="val">'+fmt(a.sec)+'</span></div>';
     if(selected===a.name&&a.titles&&a.titles.length){
       h+='<div class="sub-list">'+a.titles.map(t=>
-        '<div class="sub-item" data-open-title="'+esc(a.name)+'||'+esc(t[0]||"")+'" style="cursor:pointer">'+
-        '<span>'+esc(t[0]||"(未识别)")+'</span><span>'+fmt(t[1])+'</span></div>').join("")+'</div>';
+        '<button type="button" class="sub-item" data-open-title="'+esc(a.name)+'||'+esc(t[0]||"")+'" style="cursor:pointer">'+
+        '<span>'+esc(t[0]||"(未识别)")+'</span><span>'+fmt(t[1])+'</span></button>').join("")+'</div>';
     }
     return h;
   }).join("");
@@ -1127,7 +1151,7 @@ function groupStats(list){
   return '<div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(120,180,255,.12)">'+
     '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px">'+
       '<div style="font-size:12px;color:#8FA3B8;font-weight:600;letter-spacing:.3px">分组统计 · '+lbl+'</div>'+
-      '<div style="font-size:10.5px;color:#5F7488">合计 '+fmt(total)+'</div>'+
+      '<div style="font-size:10.5px;color:#6E8397">合计 '+fmt(total)+'</div>'+
     '</div>'+
     list.slice(0,8).map((g,i)=>{
       const w=Math.max(3,(g.sec||0)/max*100);
@@ -1137,7 +1161,7 @@ function groupStats(list){
         '<div style="flex:1;height:6px;border-radius:3px;background:rgba(120,180,255,.08);overflow:hidden">'+
           '<div style="width:'+w+'%;height:100%;border-radius:3px;background:'+c+'"></div></div>'+
         '<div style="width:74px;text-align:right;font-size:11px;color:#9FB3C8">'+fmt(g.sec||0)+'</div>'+
-        '<div style="width:32px;text-align:right;font-size:10.5px;color:#5F7488">'+Math.round((g.sec||0)/total*100)+'%</div>'+
+        '<div style="width:32px;text-align:right;font-size:10.5px;color:#6E8397">'+Math.round((g.sec||0)/total*100)+'%</div>'+
       '</div>';
     }).join("")+'</div>';
 }
@@ -1219,8 +1243,8 @@ function heat(series,y,m){
   let h='<div class="heat">'+nm.map(x=>'<div class="axis" style="text-align:center">'+x+'</div>').join("");
   for(let i=0;i<pad0;i++)h+='<div></div>';
   for(let d=1;d<=days;d++){const v=map[d]||0,a=v/max;
-    h+='<div class="d" data-d="'+d+'" title="'+d+'日 '+fmt(v)+'"'+
-      (v?' style="background:linear-gradient(160deg, rgba(110,139,255,'+(0.18+a*0.72)+'), rgba(199,125,255,'+(0.10+a*0.55)+'));color:#E6EEFF;font-weight:600"':'')+'>'+d+'</div>';}
+    h+='<button type="button" class="d" data-d="'+d+'" title="'+d+'日 '+fmt(v)+'" aria-label="'+d+'日 '+fmt(v)+'"'+
+      (v?' style="background:linear-gradient(160deg, rgba(110,139,255,'+(0.18+a*0.72)+'), rgba(199,125,255,'+(0.10+a*0.55)+'));color:#E6EEFF;font-weight:600"':'')+'>'+d+'</button>';}
   return h+'</div>';
 }
 function renderFocus(){
@@ -1329,6 +1353,7 @@ function render(){
   document.getElementById("mode").style.display=(active==="today")?"inline-flex":"none";
   document.getElementById("mode").querySelectorAll("button").forEach(b=>{
     b.classList.toggle("on",b.dataset.m===mode);
+    b.setAttribute("aria-pressed", String(b.dataset.m===mode));
     b.onclick=()=>{mode=b.dataset.m;DATA.settings.timeline_mode=mode;render();};
   });
   const sp=sessionsPanel(p);
@@ -1344,44 +1369,47 @@ function groupsFromCfg(cfg){
   (cfg.apps||[]).forEach(a=>{const c=a.cat||"其他";g[c]=g[c]||[];g[c].push(a);});
   return g;
 }
+let _lastFocus=null;
 function openSettings(){
+  _lastFocus=document.activeElement;
   wlDraft=JSON.parse(JSON.stringify(CFG));
   document.getElementById("mask").classList.add("on");
   renderSettings();
 }
-function closeSettings(){document.getElementById("mask").classList.remove("on");}
+function closeSettings(){document.getElementById("mask").classList.remove("on");
+  if(_lastFocus&&_lastFocus.focus)_lastFocus.focus();}
 function renderSettings(){
   const s=DATA.settings;
   const body=document.getElementById("settingsBody");
   body.innerHTML=
    '<div class="sec"><h4>记录</h4>'+
     '<div class="fld"><div><div class="lb">采样间隔</div><div class="hint">越小越准，开销越大</div></div>'+
-     '<select id="setPoll">'+[1,2,3,5].map(v=>'<option value="'+v+'"'+(v==s.poll?" selected":"")+'>'+v+' 秒</option>').join("")+'</select></div>'+
+     '<select id="setPoll" aria-label="采样间隔">'+[1,2,3,5].map(v=>'<option value="'+v+'"'+(v==s.poll?" selected":"")+'>'+v+' 秒</option>').join("")+'</select></div>'+
     '<div class="fld"><div><div class="lb">空闲判定</div><div class="hint">超过该时长无操作则暂停计时</div></div>'+
-     '<select id="setIdle">'+[60,120,180,300].map(v=>'<option value="'+v+'"'+(v==s.idle?" selected":"")+'>'+(v/60)+' 分钟</option>').join("")+'</select></div>'+
+     '<select id="setIdle" aria-label="空闲判定">'+[60,120,180,300].map(v=>'<option value="'+v+'"'+(v==s.idle?" selected":"")+'>'+(v/60)+' 分钟</option>').join("")+'</select></div>'+
     '<div class="fld"><div><div class="lb">保存间隔</div><div class="hint">写盘频率，30 秒足够</div></div>'+
-     '<select id="setCp">'+[15,30,60,120].map(v=>'<option value="'+v+'"'+(v==s.checkpoint?" selected":"")+'>'+v+' 秒</option>').join("")+'</select></div>'+
+     '<select id="setCp" aria-label="保存间隔">'+[15,30,60,120].map(v=>'<option value="'+v+'"'+(v==s.checkpoint?" selected":"")+'>'+v+' 秒</option>').join("")+'</select></div>'+
     '<div class="fld"><div><div class="lb">记录窗口标题</div><div class="hint">用于微信对话框 / DSH 项目明细</div></div>'+
-     '<select id="setTitle"><option value="1"'+(s.record_title?" selected":"")+'>开启</option><option value="0"'+(!s.record_title?" selected":"")+'>关闭</option></select></div>'+
+     '<select id="setTitle" aria-label="记录窗口标题"><option value="1"'+(s.record_title?" selected":"")+'>开启</option><option value="0"'+(!s.record_title?" selected":"")+'>关闭</option></select></div>'+
     '<div class="fld"><div><div class="lb">全屏豁免</div><div class="hint">全屏时即使长时间不动鼠标也继续计时（游戏/视频）</div></div>'+
-     '<select id="setFs"><option value="1"'+(s.fullscreen_exempt?" selected":"")+'>开启</option><option value="0"'+(!s.fullscreen_exempt?" selected":"")+'>关闭</option></select></div>'+
+     '<select id="setFs" aria-label="全屏豁免"><option value="1"'+(s.fullscreen_exempt?" selected":"")+'>开启</option><option value="0"'+(!s.fullscreen_exempt?" selected":"")+'>关闭</option></select></div>'+
    '</div>'+
-   '<div class="sec"><h4>白名单</h4><div class="nav" id="openWl"><span>选择要记录的应用</span><span class="arr">›</span></div>'+
+   '<div class="sec"><h4>白名单</h4><button type="button" class="nav" id="openWl" aria-label="选择要记录的应用"><span>选择要记录的应用</span><span class="arr" aria-hidden="true">›</span></button>'+
     '<div class="hint">默认记录游戏/社交/办公/浏览器/影音/工具；点击进入可逐项勾选</div></div>'+
    '<div class="sec"><h4>压缩</h4>'+
     '<div class="fld"><div><div class="lb">压缩方案</div><div class="hint">A 最小 · B 加标题 · C 加时段 · D 全部</div></div>'+
-     '<select id="setComp">'+["A","B","C","D"].map(v=>'<option value="'+v+'"'+(v==s.compression?" selected":"")+'>'+v+'</option>').join("")+'</select></div>'+
+     '<select id="setComp" aria-label="压缩方案">'+["A","B","C","D"].map(v=>'<option value="'+v+'"'+(v==s.compression?" selected":"")+'>'+v+'</option>').join("")+'</select></div>'+
     '<div class="fld"><div><div class="lb">方案说明</div><div class="hint">各方案保留什么、占用多大、举例</div></div>'+
      '<button class="btn ghost" id="openComp" style="padding:5px 12px;font-size:12px">查看说明</button></div>'+
     '<div class="fld"><div><div class="lb">详细保留</div><div class="hint">超过该天数自动压缩</div></div>'+
-     '<select id="setRetain">'+[3,7,14,30].map(v=>'<option value="'+v+'"'+(v==s.retain_days?" selected":"")+'>'+v+' 天</option>').join("")+'</select></div></div>'+
+     '<select id="setRetain" aria-label="详细保留天数">'+[3,7,14,30].map(v=>'<option value="'+v+'"'+(v==s.retain_days?" selected":"")+'>'+v+' 天</option>').join("")+'</select></div></div>'+
    '<div class="sec"><h4>示例数据</h4>'+
     '<div class="fld"><div><div class="lb">示例数据预览</div><div class="hint">'+
     (DATA.sample?'当前显示示例数据，真实数据已临时隐藏':'生成一套预设数据，用来预览看板效果')+'</div></div>'+
     '<button class="btn '+(DATA.sample?'danger':'ghost')+'" id="demoBtn">'+(DATA.sample?'清除示例数据':'生成示例数据')+'</button></div></div>'+
    '<div class="sec"><h4>清除数据</h4>'+
     '<div class="fld"><div><div class="lb">删除范围</div><div class="hint">只删汇总，详细由压缩自动处理</div></div>'+
-     '<select id="setClear"><option value="">选择范围</option><option value="6m">6 个月前</option><option value="1y">1 年前</option><option value="2y">2 年前</option><option value="3y">3 年前</option><option value="all">清除全部数据</option></select></div>'+
+     '<select id="setClear" aria-label="删除范围"><option value="">选择范围</option><option value="6m">6 个月前</option><option value="1y">1 年前</option><option value="2y">2 年前</option><option value="3y">3 年前</option><option value="all">清除全部数据</option></select></div>'+
     '<div class="fld"><div></div><button class="btn danger" id="doClear">执行</button></div></div>'+
    '<div class="sec foot">'+
     '<button class="btn ghost" id="cancel">取消</button><button class="btn" id="save">保存</button></div>';
@@ -1452,7 +1480,14 @@ function showCtx(ev, items){
   _ctx=d;
 }
 document.addEventListener("click", closeCtx);
-document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeCtx(); });
+document.addEventListener("keydown", e=>{
+  if(e.key!=="Escape") return;
+  closeCtx();
+  const cm=document.getElementById("compMask");
+  if(cm&&cm.classList.contains("on")){cm.classList.remove("on");return;}
+  const mk=document.getElementById("mask");
+  if(mk&&mk.classList.contains("on")) closeSettings();
+});
 function renameApp(oldName){
   const app=wlDraft.apps.find(a=>a.name===oldName);
   if(!app) return;
@@ -1618,20 +1653,20 @@ function renderWhitelist(){
       groups.forEach(cat=>{
         const list=bucket[cat]||[];
         const gsec=draftGroupSec(cat);
-        h+='<div class="wl-group" data-group="'+esc(cat)+'" style="border-radius:9px;transition:.15s">'+
+        h+='<div class="wl-group" data-group="'+esc(cat)+'" style="border-radius:9px;transition:background-color .15s ease">'+
            '<div class="wl-head" data-ghead="'+esc(cat)+'" style="cursor:context-menu">'+esc(cat)+
            '<span class="count">'+list.length+' 个'+(gsec>=1?' · 今日 '+fmt(gsec):'')+'</span></div><div class="wl-items">'+
            (list.length?list.map(row).join("")
-             :'<span style="font-size:11px;color:#5F7488">（空，把软件拖到这里）</span>')+
+             :'<span style="font-size:11px;color:#6E8397">（空，把软件拖到这里）</span>')+
            '</div></div>';
       });
       const rest=bucket[""]||[];
       const rsec=draftGroupSec("");
-      h+='<div class="wl-group" data-group="" style="border-radius:9px;transition:.15s;border:1px dashed rgba(120,180,255,.18)">'+
+      h+='<div class="wl-group" data-group="" style="border-radius:9px;transition:background-color .15s ease;border:1px dashed rgba(120,180,255,.18)">'+
          '<div class="wl-head" style="cursor:default">未分组'+
          '<span class="count">'+rest.length+' 个'+(rsec>=1?' · 今日 '+fmt(rsec):'')+' · 拖到上面可归组</span></div><div class="wl-items">'+
          (rest.length?rest.map(row).join("")
-           :'<span style="font-size:11px;color:#5F7488">没有未分组的软件</span>')+
+           :'<span style="font-size:11px;color:#6E8397">没有未分组的软件</span>')+
          '</div></div>';
     }
   } else if(WL_TAB==="preset"){
@@ -1684,7 +1719,7 @@ function renderWhitelist(){
         '<div style="display:flex;align-items:center;gap:10px;padding:6px 9px;border-radius:8px;background:rgba(120,180,255,.05)">'+
           '<div style="flex:1;min-width:0">'+
             '<div style="font-size:12.5px;color:#DCEBFF">'+esc(x.exe)+'</div>'+
-            '<div style="font-size:10.5px;color:#6C8098;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(x.path||"")+'">'+esc(x.path||"")+'</div>'+
+            '<div style="font-size:10.5px;color:#6E829A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(x.path||"")+'">'+esc(x.path||"")+'</div>'+
           '</div>'+
           '<div style="font-size:11.5px;color:#9FB3C8;white-space:nowrap">'+fmt(x.seconds)+'</div>'+
           '<button class="btn ghost" data-addun="'+esc(x.exe)+'" style="padding:3px 10px;font-size:11px">加入</button>'+
