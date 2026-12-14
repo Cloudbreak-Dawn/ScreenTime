@@ -424,7 +424,8 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
                            "start": x["start"], "end": x["end"]}
                           for x in _clip_session_rows(con, fd) if x["sec"] >= 10]
             today_p = {"label": fd.strftime("%Y-%m-%d"), "total": round(d_total),
-                       "apps": d_items, "hours": d_hours, "sessions": d_sessions}
+                       "apps": d_items, "hours": d_hours, "sessions": d_sessions,
+                       "groups": group_items(d_apps, cfg_map)}
             default_tab = "today"
 
     if focus_month:
@@ -443,7 +444,8 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
                                                  datetime.date(my, mm, d)))]
                         for d in range(1, last_day + 1)]
             month_entry = {"label": "%04d-%02d" % (my, mm), "total": round(f_total),
-                           "apps": f_items, "series": f_series}
+                           "apps": f_items, "series": f_series,
+                           "groups": group_items(f_apps, cfg_map)}
             default_tab = "month"
 
     focus = None

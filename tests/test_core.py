@@ -404,6 +404,32 @@ class TestOriginCheck(unittest.TestCase):
         self.assertTrue(h._origin_ok())
 
 
+class TestFocusGroups(unittest.TestCase):
+    """某天/某月视图也要带分组统计（之前只有今日/本周/本月/本年有）。"""
+
+    def test_focus_date_and_month_include_groups(self):
+        import datetime
+        con = sqlite3.connect(":memory:")
+        server.ensure(con)
+        y = datetime.date.today() - datetime.timedelta(days=1)
+        st = datetime.datetime.combine(y, datetime.time(9, 0))
+        en = st + datetime.timedelta(seconds=600)
+        con.execute("INSERT INTO events(ts_start,ts_end,app,exe,title,seconds) VALUES(?,?,?,?,?,?)",
+                    (st.strftime("%Y-%m-%d %H:%M:%S"), en.strftime("%Y-%m-%d %H:%M:%S"),
+                     "微信", "C:\\wechat.exe", "", 600))
+        con.commit()
+        cfg = {"apps": [{"name": "微信", "cat": "社交", "enabled": True, "match": ["wechat"]}]}
+        p = server.build_payload(con, cfg, focus_date=y.isoformat())
+        g = p["periods"]["today"].get("groups")
+        self.assertTrue(g)
+        self.assertEqual(g[0]["name"], "社交")
+        self.assertEqual(g[0]["sec"], 600)
+        p2 = server.build_payload(con, cfg, focus_month=y.strftime("%Y-%m"))
+        g2 = p2["periods"]["month"].get("groups")
+        self.assertTrue(g2)
+        self.assertEqual(g2[0]["name"], "社交")
+
+
 class TestWebAssets(unittest.TestCase):
     """前端拆成 web/ 后，load_page() 应能把三个文件拼回完整页面。"""
 

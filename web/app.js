@@ -101,11 +101,15 @@ function appList(apps){
     return h;
   }).join("");
 }
-function groupStats(list){
+function groupStats(p){
+  const list=p&&p.groups;
   if(!list||!list.length) return "";
   const total=list.reduce((s,x)=>s+(x.sec||0),0)||1;
   const max=Math.max.apply(null,list.map(x=>x.sec||1).concat([1]));
-  const lbl={today:"今日",week:"本周",month:"本月",year:"本年"}[active]||"";
+  let lbl={today:"今日",week:"本周",month:"本月",year:"本年"}[active]||"";
+  const gen=DATA.generated||"";
+  if(active==="today"&&p.label&&p.label!==gen.slice(0,10)) lbl=p.label;   // 查看某一天
+  if(active==="month"&&p.label&&p.label!==gen.slice(0,7)) lbl=p.label;   // 查看某一月
   return '<div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(120,180,255,.12)">'+
     '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px">'+
       '<div style="font-size:12px;color:#8FA3B8;font-weight:600;letter-spacing:.3px">分组统计 · '+lbl+'</div>'+
@@ -249,7 +253,7 @@ function render(){
   if(DATA.focus){ renderFocus(); return; }
   const p=DATA.periods[active];
   document.getElementById("cards").innerHTML=cards(p);
-  document.getElementById("apps").innerHTML=appList(p.apps)+groupStats(p.groups);
+  document.getElementById("apps").innerHTML=appList(p.apps)+groupStats(p);
   document.getElementById("apps").querySelectorAll(".row").forEach(r=>{
     r.querySelector(".nm").onclick=()=>{selected=(selected===r.dataset.app)?null:r.dataset.app;render();};
   });
