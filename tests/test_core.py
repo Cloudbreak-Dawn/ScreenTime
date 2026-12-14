@@ -213,6 +213,57 @@ class TestMigrateUnmatched(unittest.TestCase):
         self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
 
 
+class TestDemoteDisabledCustom(unittest.TestCase):
+    """取消勾选的自定义应用：正式统计退回未统计，看板不再显示；预设应用不受影响。"""
+
+    def _db(self):
+        con = sqlite3.connect(":memory:")
+        server.ensure(con)
+        return con
+
+    def test_disabled_custom_moves_events_back_to_unmatched(self):
+        con = self._db()
+        con.execute("INSERT INTO events(ts_start,ts_end,app,exe,title,seconds) VALUES(?,?,?,?,?,?)",
+                    ("2026-12-14 10:00:00", "2026-12-14 10:10:00", "testapp",
+                     "C:\\x\\testapp.exe", "", 600))
+        con.execute("INSERT INTO unmatched(exe,path,seconds,last_seen,counted) VALUES(?,?,?,?,?)",
+                    ("testapp.exe", "C:\\x\\testapp.exe", 600, "2026-12-14 10:10:00", 600))
+        con.commit()
+        cfg = {"apps": [{"name": "testapp", "enabled": False, "detail": False,
+                         "custom": True, "match": ["testapp.exe"]}]}
+        self.assertEqual(server.demote_disabled_custom(con, cfg), 1)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
+        row = con.execute("SELECT seconds, counted FROM unmatched WHERE exe='testapp.exe'").fetchone()
+        self.assertEqual(row[0], 600.0)
+        self.assertEqual(row[1], 0.0)
+        # 重新启用 → 能再迁回，不丢时长
+        cfg["apps"][0]["enabled"] = True
+        self.assertEqual(server.migrate_unmatched(con, cfg), 1)
+        self.assertEqual(con.execute("SELECT SUM(seconds) FROM events").fetchone()[0], 600.0)
+
+    def test_preset_app_disabled_keeps_history(self):
+        con = self._db()
+        con.execute("INSERT INTO events(ts_start,ts_end,app,exe,title,seconds) VALUES(?,?,?,?,?,?)",
+                    ("2026-12-14 09:00:00", "2026-12-14 09:05:00", "微信",
+                     "C:\\wechat.exe", "", 300))
+        con.commit()
+        cfg = {"apps": [{"name": "微信", "enabled": False, "cat": "社交", "match": ["wechat"]}]}
+        self.assertEqual(server.demote_disabled_custom(con, cfg), 0)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
+
+    def test_agg_moved_too(self):
+        con = self._db()
+        con.execute("INSERT INTO agg(date,app,hour,title,seconds) VALUES(?,?,?,?,?)",
+                    ("2026-12-01", "testapp", 9, "", 120))
+        con.commit()
+        cfg = {"apps": [{"name": "testapp", "enabled": False, "detail": False,
+                         "match": ["testapp.exe"]}]}
+        self.assertEqual(server.demote_disabled_custom(con, cfg), 1)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM agg").fetchone()[0], 0)
+        row = con.execute("SELECT seconds FROM unmatched WHERE exe='testapp.exe'").fetchone()
+        self.assertEqual(row[0], 120.0)
+
+
 class TestUnmatchedSchemaUpgrade(unittest.TestCase):
     def test_ensure_adds_counted_column_to_old_table(self):
         con = sqlite3.connect(":memory:")

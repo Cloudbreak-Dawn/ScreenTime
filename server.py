@@ -925,13 +925,14 @@ class Handler(BaseHTTPRequestHandler):
                     log("rename failed: %r" % (exc,))
                 finally:
                     con.close()
-            # 刚加入白名单的程序，从「未统计」里删掉
+            # 已加入白名单：未统计时长迁入正式统计；取消勾选的自定义应用退回未统计
             try:
                 con = db()
                 ensure(con)
                 migrate_unmatched(con, cfg)
+                demote_disabled_custom(con, cfg)
             except Exception as exc:
-                log("prune unmatched failed: %r" % (exc,))
+                log("unmatched sync failed: %r" % (exc,))
             finally:
                 con.close()
             restart_collector()
@@ -1048,6 +1049,69 @@ def migrate_unmatched(con, cfg):
             moved += 1
         con.execute("UPDATE unmatched SET counted=? WHERE exe=?",
                     (max(seconds, counted), exe))
+    con.commit()
+    return moved
+
+
+def _is_custom_app(a):
+    """与前端 isCustomApp 一致：自定义加入的应用（custom 标记或 detail=false）。"""
+    return a.get("custom") is True or a.get("detail") is False
+
+
+def demote_disabled_custom(con, cfg):
+    """已取消勾选的自定义应用：正式统计退回「未统计」历史，看板不再显示。
+
+    只处理自定义应用（从「未统计」/「全部」加入的）；预设应用取消勾选后历史记录照旧保留。
+    """
+    moved = 0
+    for a in cfg.get("apps", []):
+        if a.get("enabled", True) or not _is_custom_app(a):
+            continue
+        name = a.get("name")
+        if not name:
+            continue
+        ev_rows = con.execute(
+            "SELECT exe, ts_end, seconds FROM events WHERE app=?", (name,)).fetchall()
+        ev_total = sum(float(r[2] or 0) for r in ev_rows)
+        agg_total = con.execute(
+            "SELECT COALESCE(SUM(seconds),0) FROM agg WHERE app=?", (name,)).fetchone()[0] or 0
+        total = round(ev_total + float(agg_total), 1)
+        if total < 0.5:
+            continue
+        exe = ""
+        for m in a.get("match") or []:
+            ml = str(m).lower()
+            if ml.endswith(".exe"):
+                exe = ml.split("\\")[-1]
+                break
+        path = ""
+        last_end = ""
+        if ev_rows:
+            latest = max(ev_rows, key=lambda r: (r[1] or ""))
+            path = latest[0] or ""
+            last_end = latest[1] or ""
+            if not exe and path:
+                exe = os.path.basename(path).lower()
+        if not exe:
+            continue
+        row = con.execute(
+            "SELECT seconds, last_seen FROM unmatched WHERE exe=?", (exe,)).fetchone()
+        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if row:
+            secs = max(float(row[0] or 0), total)
+            ls = max(row[1] or "", last_end or "") or now
+            con.execute(
+                "UPDATE unmatched SET seconds=?, counted=0, last_seen=?, "
+                "path=COALESCE(NULLIF(path,''), ?) WHERE exe=?",
+                (secs, ls, path, exe))
+        else:
+            con.execute(
+                "INSERT INTO unmatched(exe, path, seconds, last_seen, counted) "
+                "VALUES(?,?,?,?,0)",
+                (exe, path, total, last_end or now))
+        con.execute("DELETE FROM events WHERE app=?", (name,))
+        con.execute("DELETE FROM agg WHERE app=?", (name,))
+        moved += 1
     con.commit()
     return moved
 
