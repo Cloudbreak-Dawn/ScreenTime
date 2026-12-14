@@ -129,6 +129,14 @@ python -m unittest discover -s tests -v                              # 单元测
 
 测试覆盖：跨零点会话拆分、示例数据隔离、压缩按天切片、配置原子写、明细开关。CI 在 Windows 上跑 Python 3.10 / 3.12 / 3.14。
 
+**UI 冒烟（可选，本地）**：装了 [ego-browser](https://github.com/CitroLabs/ego-browser) 后，先 `python server.py --open`，再跑
+
+```powershell
+ego-browser nodejs -e "await import('file:///E:/XJLC/AI/Product/ScreenTime-public/scripts/ui_smoke.mjs')"
+```
+
+脚本只读操作（不点保存 / 清除数据），覆盖：四个页签渲染、切天箭头、键盘切换页签、日历格子点击、设置弹层语义与 Esc 关闭、白名单四页、页面零报错。路径按你的实际目录改。这是开发工具，不是运行依赖。
+
 ### 反馈与问题
 
 - **Bug / 功能建议**：优先到 [Issues](https://github.com/Cloudbreak-Dawn/ScreenTime/issues) 提交，附上 Windows 版本、Python 版本、复现步骤和截图，处理最快。
