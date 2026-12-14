@@ -213,28 +213,6 @@ class TestMigrateUnmatched(unittest.TestCase):
         self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
 
 
-class TestUnmatchedItems(unittest.TestCase):
-    """「未统计」列表：启用中的规则命中的行不再显示；禁用后重新显示。"""
-
-    def _db(self):
-        con = sqlite3.connect(":memory:")
-        server.ensure(con)
-        con.executemany(
-            "INSERT INTO unmatched(exe, path, seconds, last_seen) VALUES(?,?,?,?)",
-            [("a.exe", "C:\\a\\a.exe", 100.0, "2026-12-14 10:00:00"),
-             ("b.exe", "C:\\b\\b.exe", 50.0, "2026-12-14 10:00:00")])
-        con.commit()
-        return con
-
-    def test_enabled_hidden_disabled_visible(self):
-        con = self._db()
-        enabled = {"apps": [{"name": "A", "enabled": True, "match": ["a.exe"]}]}
-        self.assertEqual([x["exe"] for x in server.unmatched_items(con, enabled)], ["b.exe"])
-        disabled = {"apps": [{"name": "A", "enabled": False, "match": ["a.exe"]}]}
-        self.assertEqual(sorted(x["exe"] for x in server.unmatched_items(con, disabled)),
-                         ["a.exe", "b.exe"])
-
-
 class TestUnmatchedSchemaUpgrade(unittest.TestCase):
     def test_ensure_adds_counted_column_to_old_table(self):
         con = sqlite3.connect(":memory:")

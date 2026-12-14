@@ -843,9 +843,13 @@ class Handler(BaseHTTPRequestHandler):
             con = db()
             try:
                 ensure(con)
-                items = unmatched_items(con, load_cfg())
+                rows = con.execute(
+                    "SELECT exe, path, seconds, last_seen FROM unmatched "
+                    "ORDER BY seconds DESC LIMIT 100").fetchall()
             finally:
                 con.close()
+            items = [{"exe": r[0], "path": r[1] or "", "seconds": round(r[2] or 0),
+                      "last_seen": r[3] or ""} for r in rows]
             self._send(200, json.dumps({"items": items, "count": len(items)},
                                        ensure_ascii=False), "application/json")
             return
@@ -1046,21 +1050,6 @@ def migrate_unmatched(con, cfg):
                     (max(seconds, counted), exe))
     con.commit()
     return moved
-
-
-def unmatched_items(con, cfg, limit=20):
-    """「未统计」页面用：只列还没被启用规则命中的程序（取消勾选后会重新出现）。"""
-    apps = _enabled_apps(cfg)
-    out = []
-    for exe, path, seconds, last_seen in con.execute(
-            "SELECT exe, path, seconds, last_seen FROM unmatched ORDER BY seconds DESC"):
-        if _match_enabled_app(apps, exe, path):
-            continue
-        out.append({"exe": exe, "path": path or "", "seconds": round(seconds or 0),
-                    "last_seen": last_seen or ""})
-        if len(out) >= limit:
-            break
-    return out
 
 
 def clear_data(con, scope):

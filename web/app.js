@@ -399,6 +399,15 @@ async function ensureUnmatched(force){
     catch(e){ UNMATCHED={items:[],count:0}; }
   }
 }
+function isCustomApp(a){ return a.custom===true || a.detail===false; }
+function unmatchedVisible(){
+  const list=(UNMATCHED&&UNMATCHED.items)||[];
+  const en=((wlDraft&&wlDraft.apps)||[]).filter(a=>a.enabled!==false);
+  return list.filter(x=>{
+    const low=((x.path||"")+" "+(x.exe||"")).toLowerCase();
+    return !en.some(a=>(a.match||[]).some(m=>m&&low.includes(String(m).toLowerCase())));
+  });
+}
 function addToWhitelistFromUnmatched(it){
   const key=String(it.exe||it.path||"").toLowerCase();
   const name=String(it.exe||"").replace(/\.exe$/i,"") || "自定义程序";
@@ -408,7 +417,7 @@ function addToWhitelistFromUnmatched(it){
     cus.match=cus.match||[];
     if(key&&!cus.match.includes(key)) cus.match.push(key);
   } else {
-    wlDraft.apps.push({name:name, cat:"自定义", enabled:true, detail:false, match:[key]});
+    wlDraft.apps.push({name:name, cat:"自定义", enabled:true, detail:false, custom:true, match:[key]});
   }
 }
 /* ---------- 右键菜单 ---------- */
@@ -547,7 +556,7 @@ function matchCatalog(p){
   const nm=(p.name||"").toLowerCase();
   const pth=(p.path||"").toLowerCase();
   const hay=exe+" "+nm+" "+pth;
-  return wlDraft.apps.find(a=>a.cat!=="自定义"&&(a.match||[]).some(m=>{
+  return wlDraft.apps.find(a=>!isCustomApp(a)&&(a.match||[]).some(m=>{
     const ml=(m||"").toLowerCase();
     if(!ml) return false;
     if(ml.endsWith(".exe")){
@@ -569,14 +578,13 @@ function toggleProgram(p,on){
   let cus=wlDraft.apps.find(a=>a.name===p.name);
   if(on){
     if(cus) cus.enabled=true;
-    else wlDraft.apps.push({name:p.name, cat:"自定义", enabled:true, detail:false,
+    else wlDraft.apps.push({name:p.name, cat:"自定义", enabled:true, detail:false, custom:true,
                             match:[((p.exe||p.name)||"").toLowerCase()]});
   } else if(cus){ cus.enabled=false; }
 }
 function renderWhitelist(){
   const body=document.getElementById("settingsBody");
   const det=(SCAN&&SCAN.detected)||{};
-  const inst=SCAN?SCAN.installed_count:0, total=SCAN?SCAN.total:wlDraft.apps.length;
   const all=(ALLP&&ALLP.programs)||[];
   let h='<div class="back" id="wlBack">‹ 返回设置</div>'+
     '<div class="wltabs">'+
@@ -585,7 +593,7 @@ function renderWhitelist(){
     '<div class="wltab'+(WL_TAB==="preset"?" on":"")+'" data-t="preset">预设</div>'+
     '<div class="wltab'+(WL_TAB==="all"?" on":"")+'" data-t="all">全部</div>'+
     '<div class="wltab'+(WL_TAB==="unmatched"?" on":"")+'" data-t="unmatched">未统计'+
-      ((UNMATCHED&&UNMATCHED.items&&UNMATCHED.items.length)?' <b style="color:#F6BD16">'+UNMATCHED.items.length+'</b>':'')+
+      ((UNMATCHED&&unmatchedVisible().length)?' <b style="color:#F6BD16">'+unmatchedVisible().length+'</b>':'')+
     '</div>'+
     '</div>';
   if(WL_TAB==="added"){
@@ -626,13 +634,15 @@ function renderWhitelist(){
          '</div></div>';
     }
   } else if(WL_TAB==="preset"){
+    const presetApps=(wlDraft.apps||[]).filter(a=>!isCustomApp(a));
+    const pInst=presetApps.filter(a=>det[a.name]!==false).length, pTotal=presetApps.length;
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'+
-       '<div class="hint">预设规则 · 本机已装 <b style="color:#C9A5FF">'+inst+'</b>/'+total+
+       '<div class="hint">预设规则（固定目录） · 本机已装 <b style="color:#C9A5FF">'+pInst+'</b>/'+pTotal+
        (SCAN&&SCAN.scanned_at?' · '+esc(SCAN.scanned_at):'')+'</div>'+
        '<div style="display:flex;gap:8px"><button class="btn ghost" id="wlRescan" style="padding:4px 10px;font-size:11.5px">重新检测</button>'+
        '<button class="btn ghost" id="wlPickInstalled" style="padding:4px 10px;font-size:11.5px">全选已安装</button></div></div>';
     const g={};
-    wlDraft.apps.forEach(a=>{const c=a.cat||"未分组";(g[c]=g[c]||[]).push(a);});
+    presetApps.forEach(a=>{const c=a.cat||"未分组";(g[c]=g[c]||[]).push(a);});
     Object.entries(g).forEach(([cat,list])=>{
       const shown=list.filter(a=>det[a.name]!==false);
       if(!shown.length) return;
@@ -659,7 +669,7 @@ function renderWhitelist(){
     });
     h+='</div><div class="wl-idx">'+letters.map(L=>'<span data-jump="'+esc(L)+'">'+esc(L)+'</span>').join("")+'</div></div>';
   } else {
-    const list=(UNMATCHED&&UNMATCHED.items)||[];
+    const list=unmatchedVisible();
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">'+
        '<div class="hint">有前台使用、但<b>没进白名单</b>的程序 · 点「加入」会把这部分时长计入看板，加完记得点底部保存</div>'+
        '<div style="display:flex;gap:8px">'+
@@ -721,13 +731,13 @@ function renderWhitelist(){
   } else if(WL_TAB==="preset"){
     document.getElementById("wlRescan").onclick=async()=>{SCAN=null;ALLP=null;loadWhitelist(true);};
     document.getElementById("wlPickInstalled").onclick=()=>{
-      wlDraft.apps.forEach(a=>{ if(det[a.name]) a.enabled=true; });
+      wlDraft.apps.forEach(a=>{ if(!isCustomApp(a)&&det[a.name]) a.enabled=true; });
       renderWhitelist();
     };
     body.querySelectorAll("[data-cat]").forEach(cb=>{
       cb.onchange=()=>{
         const cat=cb.dataset.cat;
-        wlDraft.apps.filter(a=>(a.cat||"其他")===cat&&det[a.name]!==false).forEach(a=>a.enabled=cb.checked);
+        wlDraft.apps.filter(a=>!isCustomApp(a)&&(a.cat||"未分组")===cat&&det[a.name]!==false).forEach(a=>a.enabled=cb.checked);
         renderWhitelist();
       };
     });
