@@ -176,7 +176,11 @@ def ensure_schema(con):
         exe TEXT PRIMARY KEY,
         path TEXT,
         seconds REAL NOT NULL DEFAULT 0,
-        last_seen TEXT)""")
+        last_seen TEXT,
+        counted REAL NOT NULL DEFAULT 0)""")
+    _cols = [r[1] for r in con.execute("PRAGMA table_info(unmatched)")]
+    if "counted" not in _cols:  # 老库升级：已迁移秒数，避免重复计入正式统计
+        con.execute("ALTER TABLE unmatched ADD COLUMN counted REAL NOT NULL DEFAULT 0")
 
 
 def open_db():

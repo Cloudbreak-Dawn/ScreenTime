@@ -169,30 +169,81 @@ class TestUnmatchedDiagnostic(unittest.TestCase):
         self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
 
 
-class TestPruneUnmatched(unittest.TestCase):
-    """保存配置后，已加入白名单的程序应从「未统计」消失。"""
+class TestMigrateUnmatched(unittest.TestCase):
+    """从「未统计」加入：累计秒数迁移成正式事件，且只迁移一次；禁用后行保留。"""
 
-    def test_prune_matches_enabled_rules(self):
+    def _db(self):
         con = sqlite3.connect(":memory:")
         server.ensure(con)
         con.executemany(
-            "INSERT INTO unmatched(exe,path,seconds,last_seen) VALUES(?,?,?,?)",
-            [("ego.exe", "C:\\Program Files\\Citro Labs\\ego lite\\Application\\ego.exe", 354.0, "2026-01-01 00:00:00"),
-             ("other.exe", "C:\\x\\other.exe", 10.0, "2026-01-01 00:00:00")])
+            "INSERT INTO unmatched(exe, path, seconds, last_seen) VALUES(?,?,?,?)",
+            [("ego.exe", "C:\\Program Files\\Citro\\ego.exe", 300.0, "2026-12-14 10:00:00"),
+             ("other.exe", "C:\\x\\other.exe", 10.0, "2026-12-14 10:00:00")])
         con.commit()
-        cfg = {"apps": [
-            {"name": "ego", "enabled": True, "match": ["ego.exe"]},
-            {"name": "disabled-app", "enabled": False, "match": ["other.exe"]},
-        ]}
-        gone = server.prune_unmatched(con, cfg)
-        self.assertEqual(gone, 1)
-        left = [r[0] for r in con.execute("SELECT exe FROM unmatched")]
-        self.assertEqual(left, ["other.exe"])
+        return con
 
-    def test_prune_empty_table(self):
+    def test_migrates_seconds_to_events_once(self):
+        con = self._db()
+        cfg = {"apps": [{"name": "ego", "enabled": True, "match": ["ego.exe"]},
+                        {"name": "off", "enabled": False, "match": ["other.exe"]}]}
+        self.assertEqual(server.migrate_unmatched(con, cfg), 1)
+        row = con.execute("SELECT app, title, seconds FROM events").fetchone()
+        self.assertEqual(row[0], "ego")
+        self.assertEqual(row[2], 300.0)
+        # 再保存一次不重复计数
+        self.assertEqual(server.migrate_unmatched(con, cfg), 0)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
+        # unmatched 行保留（禁用后能回到未统计）
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM unmatched").fetchone()[0], 2)
+
+    def test_only_new_seconds_migrate_again(self):
+        con = self._db()
+        cfg = {"apps": [{"name": "ego", "enabled": True, "match": ["ego.exe"]}]}
+        server.migrate_unmatched(con, cfg)
+        con.execute("UPDATE unmatched SET seconds=420 WHERE exe='ego.exe'")
+        con.commit()
+        self.assertEqual(server.migrate_unmatched(con, cfg), 1)
+        secs = [r[0] for r in con.execute("SELECT seconds FROM events ORDER BY id")]
+        self.assertEqual(secs, [300.0, 120.0])
+
+    def test_disabled_app_not_migrated(self):
+        con = self._db()
+        cfg = {"apps": [{"name": "ego", "enabled": False, "match": ["ego.exe"]}]}
+        self.assertEqual(server.migrate_unmatched(con, cfg), 0)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0)
+
+
+class TestUnmatchedItems(unittest.TestCase):
+    """「未统计」列表：启用中的规则命中的行不再显示；禁用后重新显示。"""
+
+    def _db(self):
         con = sqlite3.connect(":memory:")
         server.ensure(con)
-        self.assertEqual(server.prune_unmatched(con, {"apps": []}), 0)
+        con.executemany(
+            "INSERT INTO unmatched(exe, path, seconds, last_seen) VALUES(?,?,?,?)",
+            [("a.exe", "C:\\a\\a.exe", 100.0, "2026-12-14 10:00:00"),
+             ("b.exe", "C:\\b\\b.exe", 50.0, "2026-12-14 10:00:00")])
+        con.commit()
+        return con
+
+    def test_enabled_hidden_disabled_visible(self):
+        con = self._db()
+        enabled = {"apps": [{"name": "A", "enabled": True, "match": ["a.exe"]}]}
+        self.assertEqual([x["exe"] for x in server.unmatched_items(con, enabled)], ["b.exe"])
+        disabled = {"apps": [{"name": "A", "enabled": False, "match": ["a.exe"]}]}
+        self.assertEqual(sorted(x["exe"] for x in server.unmatched_items(con, disabled)),
+                         ["a.exe", "b.exe"])
+
+
+class TestUnmatchedSchemaUpgrade(unittest.TestCase):
+    def test_ensure_adds_counted_column_to_old_table(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE unmatched(exe TEXT PRIMARY KEY, path TEXT, "
+                    "seconds REAL NOT NULL DEFAULT 0, last_seen TEXT)")
+        con.commit()
+        server.ensure(con)
+        cols = [r[1] for r in con.execute("PRAGMA table_info(unmatched)")]
+        self.assertIn("counted", cols)
 
 
 class TestUnmatchedTick(unittest.TestCase):

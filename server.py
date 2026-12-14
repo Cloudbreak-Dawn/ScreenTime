@@ -112,7 +112,11 @@ def ensure(con):
         exe TEXT PRIMARY KEY,
         path TEXT,
         seconds REAL NOT NULL DEFAULT 0,
-        last_seen TEXT)""")
+        last_seen TEXT,
+        counted REAL NOT NULL DEFAULT 0)""")
+    _cols = [r[1] for r in con.execute("PRAGMA table_info(unmatched)")]
+    if "counted" not in _cols:  # 老库升级：已迁移秒数，避免重复计入正式统计
+        con.execute("ALTER TABLE unmatched ADD COLUMN counted REAL NOT NULL DEFAULT 0")
     con.commit()
 
 
@@ -839,13 +843,9 @@ class Handler(BaseHTTPRequestHandler):
             con = db()
             try:
                 ensure(con)
-                rows = con.execute(
-                    "SELECT exe, path, seconds, last_seen FROM unmatched "
-                    "ORDER BY seconds DESC LIMIT 20").fetchall()
+                items = unmatched_items(con, load_cfg())
             finally:
                 con.close()
-            items = [{"exe": r[0], "path": r[1] or "", "seconds": round(r[2] or 0),
-                      "last_seen": r[3] or ""} for r in rows]
             self._send(200, json.dumps({"items": items, "count": len(items)},
                                        ensure_ascii=False), "application/json")
             return
@@ -925,7 +925,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 con = db()
                 ensure(con)
-                prune_unmatched(con, cfg)
+                migrate_unmatched(con, cfg)
             except Exception as exc:
                 log("prune unmatched failed: %r" % (exc,))
             finally:
@@ -1003,16 +1003,64 @@ def apply_rename(con, old, new):
     return n
 
 
-def prune_unmatched(con, cfg):
-    """已启用白名单规则命中的程序，从「未统计」里清掉旧诊断记录。"""
-    apps = [a for a in cfg.get("apps", []) if a.get("enabled", True)]
-    gone = 0
-    for exe, path in con.execute("SELECT exe, path FROM unmatched").fetchall():
-        low = ((path or "") + " " + (exe or "")).lower()
-        if any(m and m.lower() in low for a in apps for m in (a.get("match") or [])):
-            gone += con.execute("DELETE FROM unmatched WHERE exe=?", (exe,)).rowcount
+def _enabled_apps(cfg):
+    return [a for a in cfg.get("apps", []) if a.get("enabled", True)]
+
+
+def _match_enabled_app(apps, exe, path):
+    low = ((path or "") + " " + (exe or "")).lower()
+    for a in apps:
+        if any(m and m.lower() in low for m in (a.get("match") or [])):
+            return a
+    return None
+
+
+def migrate_unmatched(con, cfg):
+    """把已加入白名单的「未统计」秒数迁移成正式 events，只迁移新增部分（counted 记已迁移）。
+
+    保留 unmatched 行：取消勾选后这条历史会重新出现在「未统计」里，再次加入不会重复计数。
+    """
+    apps = _enabled_apps(cfg)
+    moved = 0
+    for exe, path, seconds, counted, last_seen in con.execute(
+            "SELECT exe, path, seconds, counted, last_seen FROM unmatched").fetchall():
+        app = _match_enabled_app(apps, exe, path)
+        if not app:
+            continue
+        seconds = float(seconds or 0)
+        counted = float(counted or 0)
+        delta = round(seconds - counted, 1)
+        if delta >= 0.5:
+            try:
+                end = datetime.datetime.strptime(last_seen or "", "%Y-%m-%d %H:%M:%S")
+            except Exception:
+                end = datetime.datetime.now()
+            start = end - datetime.timedelta(seconds=delta)
+            con.execute(
+                "INSERT INTO events(ts_start, ts_end, app, exe, title, seconds) "
+                "VALUES(?,?,?,?,?,?)",
+                (start.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S"),
+                 app["name"], path or exe, "", delta))
+            moved += 1
+        con.execute("UPDATE unmatched SET counted=? WHERE exe=?",
+                    (max(seconds, counted), exe))
     con.commit()
-    return gone
+    return moved
+
+
+def unmatched_items(con, cfg, limit=20):
+    """「未统计」页面用：只列还没被启用规则命中的程序（取消勾选后会重新出现）。"""
+    apps = _enabled_apps(cfg)
+    out = []
+    for exe, path, seconds, last_seen in con.execute(
+            "SELECT exe, path, seconds, last_seen FROM unmatched ORDER BY seconds DESC"):
+        if _match_enabled_app(apps, exe, path):
+            continue
+        out.append({"exe": exe, "path": path or "", "seconds": round(seconds or 0),
+                    "last_seen": last_seen or ""})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def clear_data(con, scope):

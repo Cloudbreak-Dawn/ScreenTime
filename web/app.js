@@ -661,7 +661,7 @@ function renderWhitelist(){
   } else {
     const list=(UNMATCHED&&UNMATCHED.items)||[];
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">'+
-       '<div class="hint">有前台使用、但<b>没进白名单</b>的程序 · 点「加入」开始统计，加完记得点底部保存</div>'+
+       '<div class="hint">有前台使用、但<b>没进白名单</b>的程序 · 点「加入」会把这部分时长计入看板，加完记得点底部保存</div>'+
        '<div style="display:flex;gap:8px">'+
        '<button class="btn ghost" id="wlUnRefresh" style="padding:4px 10px;font-size:11.5px">刷新</button>'+
        '<button class="btn ghost" id="wlUnClear" style="padding:4px 10px;font-size:11.5px">清空</button></div></div>';
