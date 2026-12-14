@@ -414,10 +414,12 @@ function addToWhitelistFromUnmatched(it){
   let cus=wlDraft.apps.find(a=>a.name===name);
   if(cus){
     cus.enabled=true;
+    cus.cat="";            // 重新加入不保留上次的分组记忆 → 回「未分组」
+    cus.custom=true;
     cus.match=cus.match||[];
     if(key&&!cus.match.includes(key)) cus.match.push(key);
   } else {
-    wlDraft.apps.push({name:name, cat:"自定义", enabled:true, detail:false, custom:true, match:[key]});
+    wlDraft.apps.push({name:name, cat:"", enabled:true, detail:false, custom:true, match:[key]});
   }
 }
 /* ---------- 右键菜单 ---------- */
@@ -487,7 +489,11 @@ function draftGroupSec(cat){
 }
 function setAppEnabled(name,on){
   const app=wlDraft.apps.find(a=>a.name===name);
-  if(app){ app.enabled=on; renderWhitelist(); }
+  if(app){
+    app.enabled=on;
+    if(!on && isCustomApp(app)) app.cat="";   // 取消勾选后不保留分组记忆
+    renderWhitelist();
+  }
 }
 /* ---------- 分组 ---------- */
 function ensureGroups(){
@@ -577,10 +583,13 @@ function toggleProgram(p,on){
   if(cat){ cat.enabled=on; return; }
   let cus=wlDraft.apps.find(a=>a.name===p.name);
   if(on){
-    if(cus) cus.enabled=true;
-    else wlDraft.apps.push({name:p.name, cat:"自定义", enabled:true, detail:false, custom:true,
+    if(cus){ cus.enabled=true; cus.cat=""; cus.custom=true; }
+    else wlDraft.apps.push({name:p.name, cat:"", enabled:true, detail:false, custom:true,
                             match:[((p.exe||p.name)||"").toLowerCase()]});
-  } else if(cus){ cus.enabled=false; }
+  } else if(cus){
+    cus.enabled=false;
+    if(isCustomApp(cus)) cus.cat="";
+  }
 }
 function renderWhitelist(){
   const body=document.getElementById("settingsBody");
