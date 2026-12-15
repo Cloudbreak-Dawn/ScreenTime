@@ -203,6 +203,10 @@ class Collector:
         self.poll = float(cfg.get("poll_seconds", 2))
         self.idle_limit = float(cfg.get("idle_seconds", 120))
         self.fs_exempt = bool(cfg.get("fullscreen_exempt", True))
+        try:
+            self.idle_exempt_limit = max(0.01, float(cfg.get("idle_exempt_hours", 2))) * 3600.0
+        except (TypeError, ValueError):
+            self.idle_exempt_limit = 2 * 3600.0
         self.checkpoint = float(cfg.get("checkpoint_seconds", 30))
         self.record_title = bool(cfg.get("record_title", True))
         self.exclude_exe = {x.lower() for x in cfg.get("exclude_exe", [])}
@@ -299,10 +303,6 @@ class Collector:
             self.end()
             self.flush_unmatched()
             return
-        if idle_seconds() > self.idle_limit and not (self.fs_exempt and is_fullscreen(hwnd)):
-            self.end()
-            self.flush_unmatched()
-            return
 
         pid = get_pid(hwnd)
         if not pid:
@@ -324,6 +324,16 @@ class Collector:
             self.path_cache[pid] = path
 
         app = self.match_app(path)
+
+        # 空闲判定：全屏豁免，或应用开了「空闲豁免」且空闲未超过上限
+        idle = idle_seconds()
+        if idle > self.idle_limit:
+            exempt = bool(app and app.get("idle_exempt") and idle <= self.idle_exempt_limit)
+            if not exempt and not (self.fs_exempt and is_fullscreen(hwnd)):
+                self.end()
+                self.flush_unmatched()
+                return
+
         if not app:
             # 不在白名单：累计到诊断表，方便在设置里发现「漏掉的程序」
             self.end()

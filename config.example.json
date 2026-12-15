@@ -26,9 +26,9 @@
     { "name": "Edge", "cat": "浏览器", "enabled": true, "match": ["msedge.exe"] },
     { "name": "Firefox", "cat": "浏览器", "enabled": true, "match": ["firefox.exe"] },
 
-    { "name": "PotPlayer", "cat": "影音", "enabled": true, "match": ["potplayer"] },
-    { "name": "网易云音乐", "cat": "影音", "enabled": true, "match": ["cloudmusic"] },
-    { "name": "哔哩哔哩", "cat": "影音", "enabled": true, "match": ["bilibili"] },
+    { "name": "PotPlayer", "cat": "影音", "enabled": true, "idle_exempt": true, "match": ["potplayer"] },
+    { "name": "网易云音乐", "cat": "影音", "enabled": true, "idle_exempt": true, "match": ["cloudmusic"] },
+    { "name": "哔哩哔哩", "cat": "影音", "enabled": true, "idle_exempt": true, "match": ["bilibili"] },
 
     { "name": "Everything", "cat": "工具", "enabled": true, "match": ["everything"] },
     { "name": "ToDesk", "cat": "工具", "enabled": true, "match": ["todesk"] }
@@ -49,5 +49,6 @@
     "TextInputHost.exe",
     "ApplicationFrameHost.exe"
   ],
-  "fullscreen_exempt": true
+  "fullscreen_exempt": true,
+  "idle_exempt_hours": 2
 }

@@ -327,6 +327,66 @@ class TestUnmatchedTick(unittest.TestCase):
              collector.get_title, collector.resolve_uwp_pid) = orig
 
 
+class TestIdleExempt(unittest.TestCase):
+    """空闲豁免：标记的应用无操作也计时；超过上限/锁屏/未标记照旧暂停。"""
+
+    def _events(self, flagged=True, idle=600, hours=2.0, locked=False, fullscreen=False):
+        import types
+        import collector
+        con = sqlite3.connect(":memory:")
+        collector.ensure_schema(con)
+        app = {"name": "抖音", "enabled": True, "match": ["douyin"]}
+        if flagged:
+            app["idle_exempt"] = True
+        cfg = {"apps": [app], "exclude_exe": [], "exclude_paths": [], "poll_seconds": 2,
+               "idle_seconds": 120, "idle_exempt_hours": hours, "fullscreen_exempt": True}
+        c = collector.Collector(cfg, con)
+        orig = (collector.user32, collector.is_locked, collector.idle_seconds,
+                collector.is_fullscreen, collector.get_pid, collector.get_exe_path,
+                collector.get_title, collector.resolve_uwp_pid)
+        try:
+            collector.user32 = types.SimpleNamespace(GetForegroundWindow=lambda: 123)
+            collector.is_locked = lambda: locked
+            collector.idle_seconds = lambda: idle
+            collector.is_fullscreen = lambda h: fullscreen
+            collector.get_pid = lambda h: 4242
+            collector.resolve_uwp_pid = lambda h: None
+            collector.get_title = lambda h: "视频 - 抖音"
+            collector.get_exe_path = lambda pid: r"C:\x\douyin.exe"
+            for _ in range(3):
+                c._last_tick -= 5
+                c.tick()
+            if c.cur:
+                c.flush()
+            return con.execute("SELECT COUNT(*), COALESCE(SUM(seconds),0) FROM events").fetchone()
+        finally:
+            (collector.user32, collector.is_locked, collector.idle_seconds,
+             collector.is_fullscreen, collector.get_pid, collector.get_exe_path,
+             collector.get_title, collector.resolve_uwp_pid) = orig
+
+    def test_exempt_app_counts_when_idle(self):
+        cnt, secs = self._events(flagged=True, idle=600, hours=2.0)
+        self.assertEqual(cnt, 1)
+        self.assertGreater(secs, 5)
+
+    def test_unflagged_app_pauses_when_idle(self):
+        cnt, _ = self._events(flagged=False, idle=600)
+        self.assertEqual(cnt, 0)
+
+    def test_exempt_pauses_after_limit(self):
+        # 上限 0.1 小时 = 6 分钟，空闲 10 分钟 → 暂停
+        cnt, _ = self._events(flagged=True, idle=600, hours=0.1)
+        self.assertEqual(cnt, 0)
+
+    def test_exempt_within_limit(self):
+        cnt, _ = self._events(flagged=True, idle=300, hours=0.1)
+        self.assertEqual(cnt, 1)
+
+    def test_lock_still_pauses_exempt(self):
+        cnt, _ = self._events(flagged=True, idle=0, locked=True)
+        self.assertEqual(cnt, 0)
+
+
 class TestRename(unittest.TestCase):
     """重命名要连历史一起迁移，否则看板会把同一个软件拆成两条。"""
 

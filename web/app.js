@@ -351,6 +351,8 @@ function renderSettings(){
      '<select id="setTitle" aria-label="记录窗口标题"><option value="1"'+(s.record_title?" selected":"")+'>开启</option><option value="0"'+(!s.record_title?" selected":"")+'>关闭</option></select></div>'+
     '<div class="fld"><div><div class="lb">全屏豁免</div><div class="hint">全屏时即使长时间不动鼠标也继续计时（游戏/视频）</div></div>'+
      '<select id="setFs" aria-label="全屏豁免"><option value="1"'+(s.fullscreen_exempt?" selected":"")+'>开启</option><option value="0"'+(!s.fullscreen_exempt?" selected":"")+'>关闭</option></select></div>'+
+    '<div class="fld"><div><div class="lb">空闲豁免上限</div><div class="hint">开了「空闲豁免」的视频 / 音乐软件，无操作超过该时长后暂停；可填小数（0.1 / 0.5 / 1 等）</div></div>'+
+     '<div style="display:flex;align-items:center;gap:6px"><input id="setExemptH" type="number" min="0.1" max="24" step="0.1" value="'+(s.idle_exempt_hours||2)+'" aria-label="空闲豁免上限（小时）" style="width:86px"><span style="font-size:12px;color:var(--dim)">小时</span></div></div>'+
    '</div>'+
    '<div class="sec"><h4>白名单</h4><button type="button" class="nav" id="openWl" aria-label="选择要记录的应用"><span>选择要记录的应用</span><span class="arr" aria-hidden="true">›</span></button>'+
     '<div class="hint">默认记录游戏/社交/办公/浏览器/影音/工具；点击进入可逐项勾选</div></div>'+
@@ -582,6 +584,10 @@ function progState(p){
   const cus=wlDraft.apps.find(a=>a.name===p.name);
   return cus? cus.enabled!==false : false;
 }
+function toggleIdleExempt(name){
+  const app=wlDraft.apps.find(a=>a.name===name);
+  if(app){ app.idle_exempt=!app.idle_exempt; renderWhitelist(); }
+}
 function toggleProgram(p,on){
   const cat=matchCatalog(p);
   if(cat){ cat.enabled=on; return; }
@@ -620,9 +626,10 @@ function renderWhitelist(){
     });
     const row=(a)=>'<label data-added="'+esc(a.name)+'" data-drag="'+esc(a.name)+'" style="cursor:grab">'+
         '<input type="checkbox" checked data-en="'+esc(a.name)+'">'+esc(a.name)+
-        (a.detail?' <span style="font-size:9px;color:#7FE6D6">明细</span>':'')+'</label>';
+        (a.detail?' <span style="font-size:9px;color:#7FE6D6">明细</span>':'')+
+        (a.idle_exempt?' <span style="font-size:9px;color:#F6BD16">空闲豁免</span>':'')+'</label>';
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">'+
-       '<div class="hint">已加入 <b style="color:#C9A5FF">'+added.length+'</b> 个 · <b>拖动</b>可换分组 · <b>右键</b>重命名 / 移除 · 改完点底部<b>保存</b></div>'+
+       '<div class="hint">已加入 <b style="color:#C9A5FF">'+added.length+'</b> 个 · <b>拖动</b>可换分组 · <b>右键</b>重命名 / 空闲豁免 / 移除 · 改完点底部<b>保存</b></div>'+
        '<button class="btn ghost" id="wlNewGroup" style="padding:4px 10px;font-size:11.5px">＋ 新建分组</button></div>';
     if(!added.length){
       h+='<div class="hint">还没有加入任何软件。去「预设」或「全部」里勾选，或在「未统计」里一键加入。</div>';
@@ -722,9 +729,12 @@ function renderWhitelist(){
     body.querySelectorAll("[data-added]").forEach(el=>{
       el.oncontextmenu=(e)=>{
         e.preventDefault();
+        const nm=el.dataset.added;
+        const app=wlDraft.apps.find(a=>a.name===nm);
         showCtx(e,[
-          {label:"重命名", fn:()=>renameApp(el.dataset.added)},
-          {label:"移出白名单", danger:true, fn:()=>setAppEnabled(el.dataset.added,false)}
+          {label:"重命名", fn:()=>renameApp(nm)},
+          {label:(app&&app.idle_exempt?"取消空闲豁免":"空闲豁免"), fn:()=>toggleIdleExempt(nm)},
+          {label:"移出白名单", danger:true, fn:()=>setAppEnabled(nm,false)}
         ]);
       };
     });
@@ -764,8 +774,10 @@ function renderWhitelist(){
       el.oncontextmenu=(e)=>{
         e.preventDefault();
         const nm=el.dataset.name;
+        const app=wlDraft.apps.find(a=>a.name===nm);
         showCtx(e,[
           {label:"重命名", fn:()=>renameApp(nm)},
+          {label:(app&&app.idle_exempt?"取消空闲豁免":"空闲豁免"), fn:()=>toggleIdleExempt(nm)},
           {label:"移出白名单", danger:true, fn:()=>setAppEnabled(nm,false)}
         ]);
       };
@@ -827,6 +839,11 @@ async function saveSettings(){
   if(vComp!==null) CFG.compression=vComp;
   if(vRetain!==null) CFG.detail_retain_days=+vRetain;
   if(vFs!==null) CFG.fullscreen_exempt=vFs==="1";
+  const vExH=v("setExemptH");
+  if(vExH!==null){
+    const h=parseFloat(vExH);
+    if(!isNaN(h)&&h>0) CFG.idle_exempt_hours=Math.min(24,Math.max(0.1,Math.round(h*100)/100));
+  }
   CFG.timeline_mode=mode;
   CFG.apps=wlDraft.apps;
   CFG.groups=wlDraft.groups||[];

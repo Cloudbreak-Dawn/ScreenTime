@@ -473,7 +473,8 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
                      "poll": cfg.get("poll_seconds", 2),
                      "idle": cfg.get("idle_seconds", 120),
                      "checkpoint": cfg.get("checkpoint_seconds", 30),
-                     "fullscreen_exempt": cfg.get("fullscreen_exempt", True)},
+                     "fullscreen_exempt": cfg.get("fullscreen_exempt", True),
+                     "idle_exempt_hours": cfg.get("idle_exempt_hours", 2)},
         "periods": {
             "today": today_p,
             "week": {"label": "%s ~ %s" % (ws.strftime("%m-%d"), today.strftime("%m-%d")),
@@ -910,7 +911,8 @@ class Handler(BaseHTTPRequestHandler):
             cfg = load_cfg()
             for k in ("poll_seconds", "idle_seconds", "checkpoint_seconds",
                       "record_title", "compression", "detail_retain_days",
-                      "timeline_mode", "apps", "groups", "fullscreen_exempt"):
+                      "timeline_mode", "apps", "groups", "fullscreen_exempt",
+                      "idle_exempt_hours"):
                 if k in body:
                     cfg[k] = body[k]
             save_cfg(cfg)
