@@ -50,5 +50,6 @@
     "ApplicationFrameHost.exe"
   ],
   "fullscreen_exempt": true,
-  "idle_exempt_hours": 2
+  "idle_exempt_hours": 2,
+  "ui_language": ""
 }

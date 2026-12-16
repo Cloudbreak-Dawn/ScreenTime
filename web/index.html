@@ -2,61 +2,62 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#070B10">
-<title>使用看板</title>
+<title data-i18n="使用看板">使用看板</title>
 <style>__STYLE__</style></head><body>
-<a class="skip" href="#cards">跳到内容</a>
+<a class="skip" href="#cards" data-i18n="跳到内容">跳到内容</a>
 <div class="wrap">
   <header>
     <div>
-      <h1>使用看板</h1>
-      <div class="sub">生成于 <b>__GENERATED__</b> &nbsp;·&nbsp; 当前：<b>__CURRENT__</b>
-        &nbsp;·&nbsp; __DETAIL_NOTE__</div>
+      <h1 data-i18n="使用看板">使用看板</h1>
+      <div class="sub"><span data-i18n="生成于">生成于</span> <b>__GENERATED__</b> &nbsp;·&nbsp; <span data-i18n="当前：">当前：</span><b>__CURRENT__</b>
+        &nbsp;·&nbsp; <span id="detailNote">__DETAIL_NOTE__</span></div>
     </div>
     <div class="hbtns">
-      <button type="button" class="icon-btn" id="refresh" title="刷新" aria-label="刷新">⟳</button>
-      <button type="button" class="icon-btn" id="gear" title="设置" aria-label="设置">⚙</button>
+      <button type="button" class="icon-btn" id="refresh" title="刷新" aria-label="刷新" data-i18n-title="刷新" data-i18n-aria-label="刷新">⟳</button>
+      <button type="button" class="icon-btn" id="gear" title="设置" aria-label="设置" data-i18n-title="设置" data-i18n-aria-label="设置">⚙</button>
     </div>
   </header>
   <div class="tabrow" id="tabrow">
-    <div class="tabs" id="tabs" role="tablist" aria-label="时间范围"></div>
+    <div class="tabs" id="tabs" role="tablist" aria-label="时间范围" data-i18n-aria-label="时间范围"></div>
     <div class="daynav" id="dayNav"></div>
   </div>
   <div class="cards" id="cards"></div>
   <div class="grid" id="mainGrid">
-    <div class="panel"><h2 id="appsTitle">应用排行</h2><div id="apps"></div></div>
+    <div class="panel"><h2 id="appsTitle" data-i18n="应用排行">应用排行</h2><div id="apps"></div></div>
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <h2 style="margin:0" id="chartTitle">24 小时时间轴</h2>
+        <h2 style="margin:0" id="chartTitle" data-i18n="24 小时时间轴">24 小时时间轴</h2>
         <div class="mode" id="mode">
-          <button data-m="stack">堆叠</button><button data-m="hl">高亮</button>
+          <button data-m="stack" data-i18n="堆叠">堆叠</button><button data-m="hl" data-i18n="高亮">高亮</button>
         </div>
       </div>
       <div id="chart"></div>
       <div class="legend" id="legend"></div>
     </div>
     <div class="panel" id="panel3" style="display:none">
-      <h2 style="margin:0 0 12px" id="chartTitle3">当月每日时长（点柱看当天）</h2>
+      <h2 style="margin:0 0 12px" id="chartTitle3" data-i18n="当月每日时长（点柱看当天）">当月每日时长（点柱看当天）</h2>
       <div id="chart3"></div>
     </div>
   </div>
-  <footer>ScreenTime · 只统计前台窗口 · 空闲 / 锁屏 / 后台不计 · 详细 7 天后压缩（保留标题）</footer>
+  <footer data-i18n="ScreenTime · 只统计前台窗口 · 空闲 / 锁屏 / 后台不计 · 详细 7 天后压缩（保留标题）">ScreenTime · 只统计前台窗口 · 空闲 / 锁屏 / 后台不计 · 详细 7 天后压缩（保留标题）</footer>
 </div>
 
-<div class="mask2" id="compMask" role="dialog" aria-modal="true" aria-label="压缩方案说明">
+<div class="mask2" id="compMask" role="dialog" aria-modal="true" aria-label="压缩方案说明" data-i18n-aria-label="压缩方案说明">
   <div class="sheet2" id="compSheet">
-    <h3>压缩方案说明</h3>
-    <div class="snote">7 天前的详细记录会按下面选中的方案压缩；数字是「一年的压缩数据量」估算，实际取决于使用强度</div>
+    <h3 data-i18n="压缩方案说明">压缩方案说明</h3>
+    <div class="snote" data-i18n="7 天前的详细记录会按下面选中的方案压缩；数字是「一年的压缩数据量」估算，实际取决于使用强度">7 天前的详细记录会按下面选中的方案压缩；数字是「一年的压缩数据量」估算，实际取决于使用强度</div>
     <div id="compBody"></div>
     <div style="display:flex;justify-content:flex-end;margin-top:12px">
-      <button class="btn" id="compClose">知道了</button>
+      <button class="btn" id="compClose" data-i18n="知道了">知道了</button>
     </div>
   </div>
 </div>
-<div class="mask" id="mask" role="dialog" aria-modal="true" aria-label="设置">
+<div class="mask" id="mask" role="dialog" aria-modal="true" aria-label="设置" data-i18n-aria-label="设置">
   <div class="sheet" id="sheet">
-    <h3>设置</h3>
-    <div class="snote">所有改动保存后立即生效（采集器会自动重启）</div>
+    <h3 data-i18n="设置">设置</h3>
+    <div class="snote" data-i18n="所有改动保存后立即生效（采集器会自动重启）">所有改动保存后立即生效（采集器会自动重启）</div>
     <div id="settingsBody"></div>
   </div>
 </div>
+<script>window.__LANGS__=__LANG_LIST__;</script>
 <script>__SCRIPT__</script></body></html>

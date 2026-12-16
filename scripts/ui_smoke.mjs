@@ -95,6 +95,32 @@ const dlg = await page.evaluate(() => ({
 }));
 check("settings dialog semantics", dlg.role === "dialog" && dlg.modal === "true" && dlg.selectsLabelled && dlg.openWl === "BUTTON", dlg);
 
+const langInfo = await page.evaluate(() => ({
+  langs: (window.__LANGS__ || []).map((x) => x.code),
+  hasSel: !!document.getElementById("setLang"),
+  opts: [...document.querySelectorAll("#setLang option")].map((o) => o.value)
+}));
+check("language selector", langInfo.hasSel && langInfo.langs.includes("en") && langInfo.opts.includes("en"), langInfo);
+
+// 切到英文再切回中文（不保存，不会写配置）
+await page.evaluate(() => {
+  const s = document.getElementById("setLang");
+  s.value = "en";
+  s.dispatchEvent(new Event("change"));
+});
+await page.waitForFunction(() => /Interface/.test(document.querySelector("#settingsBody")?.innerText || ""));
+const enTexts = await page.evaluate(() => ({
+  sec: document.querySelector("#settingsBody h4")?.textContent,
+  htmlLang: document.documentElement.lang
+}));
+check("switch to English", enTexts.sec === "Interface" && enTexts.htmlLang === "en", enTexts);
+await page.evaluate(() => {
+  const s = document.getElementById("setLang");
+  s.value = "zh";
+  s.dispatchEvent(new Event("change"));
+});
+await page.waitForFunction(() => /界面/.test(document.querySelector("#settingsBody")?.innerText || ""));
+
 await page.click("#openWl");
 await page.waitForSelector(".wltab");
 const wlTabs = await page.evaluate(() => [...document.querySelectorAll(".wltab")].map((t) => t.dataset.t));

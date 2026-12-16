@@ -272,7 +272,7 @@ def build_focus(con, app, title, rng):
         label = "%s ~ %s" % (start.strftime("%m-%d"), today.strftime("%m-%d"))
     elif rng == "year":
         start = datetime.date(today.year, 1, 1)
-        labels = ["%d 月" % m for m in range(1, 13)]
+        labels = [str(m) for m in range(1, 13)]
         keys = [datetime.date(today.year, m, 1) for m in range(1, 13)]
         label = str(today.year)
     else:
@@ -474,7 +474,8 @@ def build_payload(con, cfg, focus_date=None, focus_month=None, focus_app=None, f
                      "idle": cfg.get("idle_seconds", 120),
                      "checkpoint": cfg.get("checkpoint_seconds", 30),
                      "fullscreen_exempt": cfg.get("fullscreen_exempt", True),
-                     "idle_exempt_hours": cfg.get("idle_exempt_hours", 2)},
+                     "idle_exempt_hours": cfg.get("idle_exempt_hours", 2),
+                     "ui_language": cfg.get("ui_language", "")},
         "periods": {
             "today": today_p,
             "week": {"label": "%s ~ %s" % (ws.strftime("%m-%d"), today.strftime("%m-%d")),
@@ -779,6 +780,26 @@ def load_page():
             .replace("__SCRIPT__", rd("app.js")))
 
 
+def languages():
+    """界面语言列表：内置简体中文（源语言）+ web/i18n/*.json 里带 _name 的语言。"""
+    out = [{"code": "zh", "name": "简体中文"}]
+    d = os.path.join(WEB_DIR, "i18n")
+    if os.path.isdir(d):
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith(".json"):
+                continue
+            code = fn[:-5]
+            if not re.match(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$", code):
+                continue
+            try:
+                with open(os.path.join(d, fn), "r", encoding="utf-8") as f:
+                    name = json.load(f).get("_name") or code
+            except Exception:
+                name = code
+            out.append({"code": code, "name": name})
+    return out
+
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ScreenTime/1.0"
@@ -827,6 +848,15 @@ class Handler(BaseHTTPRequestHandler):
                 pass
 
     def _get(self):
+        if self.path.startswith("/i18n/"):
+            name = self.path.split("?", 1)[0][len("/i18n/"):]
+            fp = os.path.join(WEB_DIR, "i18n", name)
+            if re.match(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?\.json$", name) and os.path.isfile(fp):
+                with open(fp, "r", encoding="utf-8") as f:
+                    self._send(200, f.read(), "application/json; charset=utf-8")
+            else:
+                self._send(404, "not found")
+            return
         if self.path.startswith("/api/config"):
             self._send(200, json.dumps(load_cfg(), ensure_ascii=False), "application/json")
             return
@@ -875,6 +905,7 @@ class Handler(BaseHTTPRequestHandler):
         html = (load_page().replace("__GENERATED__", payload["generated"])
                     .replace("__CURRENT__", html_escape(payload["current"]["app"] or "—"))
                     .replace("__DETAIL_NOTE__", payload["detail_note"])
+                    .replace("__LANG_LIST__", json.dumps(languages(), ensure_ascii=False))
                     .replace("__PALETTE__", json.dumps(PALETTE))
                     .replace("__CONFIG__", json.dumps(load_cfg(), ensure_ascii=False))
                     .replace("__DATA__", json.dumps(payload, ensure_ascii=False)))
@@ -912,7 +943,7 @@ class Handler(BaseHTTPRequestHandler):
             for k in ("poll_seconds", "idle_seconds", "checkpoint_seconds",
                       "record_title", "compression", "detail_retain_days",
                       "timeline_mode", "apps", "groups", "fullscreen_exempt",
-                      "idle_exempt_hours"):
+                      "idle_exempt_hours", "ui_language"):
                 if k in body:
                     cfg[k] = body[k]
             save_cfg(cfg)

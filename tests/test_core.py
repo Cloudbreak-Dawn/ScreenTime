@@ -502,5 +502,60 @@ class TestWebAssets(unittest.TestCase):
         self.assertGreater(len(html), 10000)
 
 
+class TestI18n(unittest.TestCase):
+    """界面多语言：英文词条覆盖所有界面文案，语言列表含 zh/en。"""
+
+    def test_en_catalog_covers_ui_strings(self):
+        import json
+        import re
+        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        en = json.load(open(os.path.join(base, "web", "i18n", "en.json"), encoding="utf-8"))
+        self.assertEqual(en.get("_name"), "English")
+        html = open(os.path.join(base, "web", "index.html"), encoding="utf-8").read()
+        for m in re.finditer(r'data-i18n(?:-title|-aria-label)?="([^"]+)"', html):
+            self.assertIn(m.group(1), en, "index.html 缺词条: " + m.group(1))
+        js = open(os.path.join(base, "web", "app.js"), encoding="utf-8").read()
+        keys = set()
+        i = 0
+        while True:
+            j = js.find("T(", i)
+            if j < 0:
+                break
+            k = j + 2
+            while k < len(js) and js[k] in " \t\n":
+                k += 1
+            if k < len(js) and js[k] in "'\"`":
+                q = js[k]
+                m = k + 1
+                buf = []
+                while m < len(js):
+                    if js[m] == "\\":
+                        buf.append(js[m])
+                        buf.append(js[m + 1])
+                        m += 2
+                        continue
+                    if js[m] == q:
+                        break
+                    buf.append(js[m])
+                    m += 1
+                raw = "".join(buf)
+                val = (raw.replace("\\n", "\n").replace("\\'", "'")
+                          .replace('\\"', '"').replace("\\\\", "\\"))
+                if any("\u4e00" <= c <= "\u9fff" for c in val):
+                    keys.add(val)
+            i = j + 2
+        self.assertTrue(keys)
+        for k in sorted(keys):
+            self.assertIn(k, en, "app.js 缺词条: " + repr(k))
+
+    def test_languages_list(self):
+        langs = server.languages()
+        codes = [x["code"] for x in langs]
+        self.assertIn("zh", codes)
+        self.assertIn("en", codes)
+        names = {x["code"]: x["name"] for x in langs}
+        self.assertEqual(names["en"], "English")
+
+
 if __name__ == "__main__":
     unittest.main()
